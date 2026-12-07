@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minha Casa Virtual — Protótipo 2D</title>
+  <style>
+    :root {
+      --bg-app: #f4f1fa;
+      --bg-panel: #ffffff;
+      --primary: #7c3aed;
+      --primary-hover: #6d28d9;
+      --accent: #ec4899;
+      --text-main: #1f2937;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --radius: 12px;
+      --shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      color: var(--primary);
+    }
+
+    .profile-switcher {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-app);
+      padding: 4px;
+      border-radius: 999px;
+    }
+
+    .profile-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-muted);
+      transition: all 0.2s ease;
+      min-height: 36px;
+    }
+
+    .profile-btn.active {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      min-height: 38px;
+    }
+
+    .btn:hover { background: #f9fafb; border-color: #d1d5db; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    /* Layout Principal */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+      padding: 20px 24px;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    /* Tabs laterais */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg-app);
+      padding: 4px;
+      border-radius: 10px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 8px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.875rem;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+
+    .tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+
+    .tab-content { display: none; flex-direction: column; gap: 14px; }
+    .tab-content.active { display: flex; }
+
+    /* Preview Avatar */
+    .avatar-preview-box {
+      background: linear-gradient(180deg, #ede9fe 0%, #fce7f3 100%);
+      border-radius: 10px;
+      height: 170px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .control-group { display: flex; flex-direction: column; gap: 6px; }
+    .control-group label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
+
+    .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .swatch {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px #d1d5db;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .swatch:hover { transform: scale(1.1); }
+    .swatch.selected { box-shadow: 0 0 0 2px var(--primary); transform: scale(1.1); }
+
+    .option-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .option-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fff;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 500;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+    .option-card:hover { border-color: var(--primary); background: #faf5ff; }
+    .option-card.selected { border-color: var(--primary); background: #f3e8ff; color: var(--primary); font-weight: 700; }
+
+    /* Catálogo de Móveis */
+    .furniture-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .furniture-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      background: #fff;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .furniture-item:hover { transform: translateY(-2px); border-color: var(--primary); }
+    .furniture-item span { font-size: 0.8rem; font-weight: 600; }
+
+    /* Área do Quarto 2D */
+    .room-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .room-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .room-stage {
+      position: relative;
+      width: 100%;
+      height: 540px;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 2px solid #ddd6fe;
+      user-select: none;
+      touch-action: none;
+      /* Parede + Piso estilo Toca Life / Habbo 2D */
+      background:
+        linear-gradient(180deg, #fef3c7 0%, #fde68a 34%, #d97706 34.5%, #b45309 36%, #f3e8d2 36%, #e7d5b8 100%);
+    }
+
+    /* Janela decorativa na parede */
+    .room-window {
+      position: absolute;
+      top: 34px;
+      left: 14%;
+      width: 130px;
+      height: 95px;
+      background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 100%);
+      border: 6px solid #fff;
+      border-radius: 8px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+      pointer-events: none;
+    }
+    .room-window::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, transparent 48%, #fff 48%, #fff 52%, transparent 52%),
+        linear-gradient(180deg, transparent 48%, #fff 48%, #fff 52%, transparent 52%);
+    }
+
+    /* Itens colocados no quarto */
+    .placed-item {
+      position: absolute;
+      cursor: grab;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform-origin: center center;
+      transition: filter 0.15s ease;
+    }
+    .placed-item:active { cursor: grabbing; }
+    .placed-item.selected {
+      outline: 2px dashed var(--primary);
+      outline-offset: 4px;
+      border-radius: 8px;
+    }
+
+    .item-controls {
+      position: absolute;
+      top: -32px;
+      display: none;
+      gap: 4px;
+      background: #1f2937;
+      padding: 3px 6px;
+      border-radius: 6px;
+    }
+    .placed-item.selected .item-controls { display: flex; }
+
+    .mini-ctrl {
+      background: transparent;
+      border: none;
+      color: #fff;
+      font-size: 0.75rem;
+      cursor: pointer;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .mini-ctrl:hover { background: rgba(255,255,255,0.2); }
+
+    /* Fliperama / TV interativa dentro do quarto */
+    .arcade-station {
+      position: absolute;
+      top: 125px;
+      right: 36px;
+      width: 96px;
+      cursor: pointer;
+      text-align: center;
+      transition: transform 0.2s ease;
+    }
+    .arcade-station:hover { transform: scale(1.06); }
+    .arcade-badge {
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-top: 4px;
+      box-shadow: 0 2px 6px rgba(236, 72, 153, 0.4);
+    }
+
+    /* Toast de feedback */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #111827;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 50;
+    }
+    .toast.show { opacity: 1; }
+
+    /* Modal do Minigame Pong */
+    dialog {
+      border: none;
+      border-radius: 16px;
+      padding: 0;
+      box-shadow: 0 20px 45px rgba(0,0,0,0.35);
+      max-width: 680px;
+      width: 95%;
+      margin: auto;
+      background: #111827;
+      color: #fff;
+    }
+    dialog::backdrop { background: rgba(17, 24, 39, 0.7); backdrop-filter: blur(2px); }
+
+    .modal-header {
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #374151;
+    }
+
+    .pong-wrapper {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    canvas#pongCanvas {
+      background: #090d16;
+      border: 3px solid #ef4444;
+      border-radius: 6px;
+      max-width: 100%;
+      display: block;
+    }
+
+    .pong-help {
+      font-size: 0.82rem;
+      color: #9ca3af;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <span>🏠 Casa Virtual 2D</span>
+    </div>
+
+    <div class="profile-switcher" role="group" aria-label="Escolher quarto">
+      <button class="profile-btn active" data-profile="filha1">Quarto da Filha 1</button>
+      <button class="profile-btn" data-profile="filha2">Quarto da Filha 2</button>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="btnResetRoom" title="Restaurar móveis padrão">Resetar Quarto</button>
+      <button class="btn btn-primary" id="btnSave">💾 Salvar Tudo</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Painel Lateral: Avatar + Móveis -->
+    <aside class="panel">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="avatar">👧 Avatar</button>
+        <button class="tab-btn" data-tab="moveis">🛋️ Móveis</button>
+      </div>
+
+      <!-- Aba Avatar -->
+      <div class="tab-content active" id="tab-avatar">
+        <div class="avatar-preview-box" id="avatarPreview"></div>
+
+        <div class="control-group">
+          <label>Tom de Pele</label>
+          <div class="swatch-row" id="skinSwatches"></div>
+        </div>
+
+        <div class="control-group">
+          <label>Cor do Cabelo</label>
+          <div class="swatch-row" id="hairColorSwatches"></div>
+        </div>
+
+        <div class="control-group">
+          <label>Penteado</label>
+          <div class="option-grid" id="hairStyleOptions"></div>
+        </div>
+
+        <div class="control-group">
+          <label>Roupa</label>
+          <div class="option-grid" id="outfitOptions"></div>
+        </div>
+      </div>
+
+      <!-- Aba Móveis -->
+      <div class="tab-content" id="tab-moveis">
+        <p style="font-size: 0.82rem; color: var(--text-muted);">
+          Clique em um item para colocar no quarto. Depois arraste para posicionar!
+        </p>
+        <div class="furniture-grid" id="furnitureCatalog"></div>
+      </div>
+    </aside>
+
+    <!-- Palco Principal: Quarto 2D -->
+    <section class="panel room-wrapper">
+      <div class="room-toolbar">
+        <span id="roomTitle"><strong>Quarto da Filha 1</strong> — Clique e arraste os móveis ou seu avatar</span>
+        <span>Dica: clique na <strong>TV Fliperama</strong> para jogar Pong!</span>
+      </div>
+
+      <div class="room-stage" id="roomStage">
+        <div class="room-window"></div>
+
+        <!-- Fliperama fixo para abrir o minigame -->
+        <div class="arcade-station" id="openPongBtn" role="button" tabindex="0" aria-label="Jogar Pong na TV">
+          <svg width="84" height="84" viewBox="0 0 84 84" fill="none">
+            <rect x="12" y="14" width="60" height="44" rx="8" fill="#1f2937" stroke="#4b5563" stroke-width="3"/>
+            <rect x="18" y="20" width="48" height="32" rx="4" fill="#090d16" stroke="#ef4444" stroke-width="2"/>
+            <line x1="42" y1="22" x2="42" y2="50" stroke="#ef4444" stroke-width="1" stroke-dasharray="2 2"/>
+            <rect x="22" y="28" width="3" height="12" fill="#ef4444"/>
+            <rect x="59" y="34" width="3" height="12" fill="#ef4444"/>
+            <rect x="48" y="27" width="3" height="3" fill="#ef4444"/>
+            <rect x="34" y="58" width="16" height="8" fill="#374151"/>
+            <rect x="22" y="66" width="40" height="6" rx="3" fill="#4b5563"/>
+          </svg>
+          <div class="arcade-badge">🎮 Jogar Pong</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Pong -->
+  <dialog id="pongDialog">
+    <div class="modal-header">
+      <strong>🕹️ Pong Retrô — Fliperama do Quarto</strong>
+      <button class="btn" id="closePongBtn" style="padding: 4px 10px; min-height: 30px;">Fechar</button>
+    </div>
+    <div class="pong-wrapper">
+      <canvas id="pongCanvas" width="600" height="360"></canvas>
+      <p class="pong-help">
+        Use as setas <strong>↑ / ↓</strong> ou mova o <strong>mouse / dedo</strong> na tela para controlar a raquete da esquerda.
+      </p>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast">Salvo!</div>
+
+  <script>
+    // =========================================================
+    // 1. CATÁLOGO DE OPÇÕES (Pronto para virar tabela no Supabase)
+    // =========================================================
+    const AVATAR_CONFIG = {
+      skins: ["#fde0c8", "#f3c19d", "#d99b72", "#9c623e", "#5c3824"],
+      hairColors: ["#2c1e16", "#6b3e26", "#d4a017", "#b91c1c", "#7c3aed", "#ec4899"],
+      hairStyles: [
+        { id: "longo", label: "Longo Liso" },
+        { id: "maria_chiquinha", label: "Maria-Chiquinha" },
+        { id: "coque", label: "Coque Alto" },
+        { id: "curto", label: "Curto Moderno" }
+      ],
+      outfits: [
+        { id: "vestido_rosa", label: "Vestido Rosa", color: "#ec4899" },
+        { id: "vestido_roxo", label: "Vestido Lilás", color: "#8b5cf6" },
+        { id: "jardineira", label: "Jardineira Azul", color: "#3b82f6" },
+        { id: "conjunto_verde", label: "Conjunto Menta", color: "#10b981" }
+      ]
+    };
+
+    const FURNITURE_CATALOG = [
+      { id: "cama", label: "Cama Fofa", width: 120, height: 95 },
+      { id: "sofa", label: "Sofá Rosa", width: 130, height: 80 },
+      { id: "mesa", label: "Mesinha", width: 85, height: 75 },
+      { id: "tapete", label: "Tapete Estrela", width: 140, height: 80 },
+      { id: "planta", label: "Vasinho Planta", width: 55, height: 75 },
+      { id: "estante", label: "Estante Livros", width: 80, height: 110 }
+    ];
+
+    // Estado inicial padrão para cada filha
+    const DEFAULT_STATE = {
+      filha1: {
+        name: "Quarto da Filha 1",
+        avatar: { skin: "#fde0c8", hairColor: "#6b3e26", hairStyle: "maria_chiquinha", outfit: "vestido_rosa" },
+        avatarPos: { x: 260, y: 260 },
+        items: [
+          { uid: "i1", type: "tapete", x: 230, y: 310, flip: false },
+          { uid: "i2", type: "cama", x: 60, y: 210, flip: false },
+          { uid: "i3", type: "planta", x: 430, y: 205, flip: false }
+        ]
+      },
+      filha2: {
+        name: "Quarto da Filha 2",
+        avatar: { skin: "#f3c19d", hairColor: "#2c1e16", hairStyle: "longo", outfit: "vestido_roxo" },
+        avatarPos: { x: 300, y: 270 },
+        items: [
+          { uid: "i4", type: "sofa", x: 110, y: 230, flip: false },
+          { uid: "i5", type: "mesa", x: 270, y: 330, flip: false },
+          { uid: "i6", type: "estante", x: 430, y: 185, flip: false }
+        ]
+      }
+    };
+
+    let currentProfile = "filha1";
+    let appState = loadFromStorage();
+    let selectedUid = null;
+
+    function loadFromStorage() {
+      try {
+        const saved = localStorage.getItem("casa_virtual_v1");
+        return saved ? JSON.parse(saved) : structuredClone(DEFAULT_STATE);
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveToStorage(silent = false) {
+      localStorage.setItem("casa_virtual_v1", JSON.stringify(appState));
+      if (!silent) showToast("💾 Quarto e avatar salvos!");
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    // =========================================================
+    // 2. RENDERIZADOR SVG EM CAMADAS (Avatar + Móveis)
+    // =========================================================
+    function renderAvatarSVG(avatar, size = 130) {
+      const outfitObj = AVATAR_CONFIG.outfits.find(o => o.id === avatar.outfit) || AVATAR_CONFIG.outfits[0];
+      const hc = avatar.hairColor;
+      const sc = avatar.skin;
+
+      let hairBack = "";
+      let hairFront = "";
+
+      if (avatar.hairStyle === "longo") {
+        hairBack = `<rect x="34" y="26" width="52" height="68" rx="22" fill="${hc}"/>`;
+        hairFront = `<path d="M36 42 C36 22, 84 22, 84 42 C74 32, 46 32, 36 42 Z" fill="${hc}"/>`;
+      } else if (avatar.hairStyle === "maria_chiquinha") {
+        hairBack = `
+          <circle cx="28" cy="36" r="13" fill="${hc}"/>
+          <circle cx="92" cy="36" r="13" fill="${hc}"/>
+          <path d="M22 40 L16 68 L32 64 Z" fill="${hc}"/>
+          <path d="M98 40 L104 68 L88 64 Z" fill="${hc}"/>
+        `;
+        hairFront = `<path d="M36 42 C36 22, 84 22, 84 42 C72 34, 48 34, 36 42 Z" fill="${hc}"/>`;
+      } else if (avatar.hairStyle === "coque") {
+        hairBack = `<circle cx="60" cy="18" r="15" fill="${hc}"/>`;
+        hairFront = `<path d="M36 42 C36 22, 84 22, 84 42 C72 33, 48 33, 36 42 Z" fill="${hc}"/>`;
+      } else {
+        hairFront = `<path d="M35 46 C34 20, 86 20, 85 46 C76 32, 44 32, 35 46 Z" fill="${hc}"/>`;
+      }
+
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 120 140" fill="none">
+          ${hairBack}
+          <!-- Pernas -->
+          <rect x="47" y="102" width="9" height="24" rx="4" fill="${sc}"/>
+          <rect x="64" y="102" width="9" height="24" rx="4" fill="${sc}"/>
+          <!-- Sapatinhos -->
+          <rect x="44" y="122" width="14" height="8" rx="4" fill="#1f2937"/>
+          <rect x="62" y="122" width="14" height="8" rx="4" fill="#1f2937"/>
+          <!-- Braços -->
+          <rect x="30" y="68" width="10" height="28" rx="5" fill="${sc}"/>
+          <rect x="80" y="68" width="10" height="28" rx="5" fill="${sc}"/>
+          <!-- Roupa -->
+          <path d="M42 66 L78 66 L86 105 L34 105 Z" fill="${outfitObj.color}"/>
+          <!-- Cabeça -->
+          <circle cx="60" cy="44" r="22" fill="${sc}"/>
+          ${hairFront}
+          <!-- Olhos e Sorriso -->
+          <circle cx="52" cy="45" r="2.6" fill="#1f2937"/>
+          <circle cx="68" cy="45" r="2.6" fill="#1f2937"/>
+          <circle cx="47" cy="50" r="3" fill="#f472b6" opacity="0.5"/>
+          <circle cx="73" cy="50" r="3" fill="#f472b6" opacity="0.5"/>
+          <path d="M54 52 Q60 58 66 52" stroke="#1f2937" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+      `;
+    }
+
+    function renderFurnitureSVG(type) {
+      switch (type) {
+        case "cama":
+          return `<svg width="120" height="95" viewBox="0 0 120 95">
+            <rect x="8" y="15" width="104" height="72" rx="10" fill="#9333ea"/>
+            <rect x="14" y="22" width="92" height="58" rx="6" fill="#f3e8ff"/>
+            <rect x="18" y="26" width="38" height="20" rx="5" fill="#fff"/>
+            <rect x="64" y="26" width="38" height="20" rx="5" fill="#fff"/>
+            <rect x="14" y="50" width="92" height="30" rx="4" fill="#ec4899"/>
+          </svg>`;
+        case "sofa":
+          return `<svg width="130" height="80" viewBox="0 0 130 80">
+            <rect x="12" y="14" width="106" height="48" rx="12" fill="#db2777"/>
+            <rect x="6" y="30" width="16" height="38" rx="6" fill="#be185d"/>
+            <rect x="108" y="30" width="16" height="38" rx="6" fill="#be185d"/>
+            <rect x="20" y="38" width="90" height="28" rx="6" fill="#f472b6"/>
+          </svg>`;
+        case "mesa":
+          return `<svg width="85" height="75" viewBox="0 0 85 75">
+            <ellipse cx="42" cy="30" rx="36" ry="18" fill="#fbbf24" stroke="#d97706" stroke-width="3"/>
+            <rect x="37" y="46" width="10" height="20" fill="#b45309"/>
+            <ellipse cx="42" cy="66" rx="18" ry="6" fill="#92400e"/>
+          </svg>`;
+        case "tapete":
+          return `<svg width="140" height="80" viewBox="0 0 140 80">
+            <ellipse cx="70" cy="40" rx="66" ry="34" fill="#fde047" stroke="#f59e0b" stroke-width="3"/>
+            <ellipse cx="70" cy="40" rx="50" ry="24" fill="#fef08a"/>
+          </svg>`;
+        case "planta":
+          return `<svg width="55" height="75" viewBox="0 0 55 75">
+            <path d="M16 46 L39 46 L35 70 L20 70 Z" fill="#ea580c"/>
+            <circle cx="27" cy="28" r="14" fill="#16a34a"/>
+            <circle cx="18" cy="34" r="10" fill="#22c55e"/>
+            <circle cx="36" cy="34" r="10" fill="#15803d"/>
+          </svg>`;
+        case "estante":
+          return `<svg width="80" height="110" viewBox="0 0 80 110">
+            <rect x="8" y="8" width="64" height="96" rx="6" fill="#92400e"/>
+            <rect x="14" y="16" width="52" height="22" fill="#78350f"/>
+            <rect x="14" y="44" width="52" height="22" fill="#78350f"/>
+            <rect x="14" y="72" width="52" height="22" fill="#78350f"/>
+            <rect x="18" y="20" width="8" height="18" fill="#ef4444"/>
+            <rect x="28" y="22" width="8" height="16" fill="#3b82f6"/>
+            <rect x="42" y="48" width="10" height="18" fill="#10b981"/>
+          </svg>`;
+        default:
+          return "";
+      }
+    }
+
+    // =========================================================
+    // 3. UI DO EDITOR DE AVATAR, CATÁLOGO E QUARTO INTERATIVO
+    // =========================================================
+    function renderUI() {
+      const data = appState[currentProfile];
+      document.getElementById("roomTitle").innerHTML =
+        `<strong>${data.name}</strong> — Clique e arraste os móveis ou seu avatar`;
+
+      // Preview Avatar lateral
+      document.getElementById("avatarPreview").innerHTML = renderAvatarSVG(data.avatar, 145);
+
+      // Swatches de pele
+      const skinEl = document.getElementById("skinSwatches");
+      skinEl.innerHTML = AVATAR_CONFIG.skins.map(color => `
+        <button class="swatch ${data.avatar.skin === color ? "selected" : ""}"
+          style="background:${color}"
+          aria-label="Tom de pele"
+          onclick="updateAvatar('skin', '${color}')"></button>
+      `).join("");
+
+      // Swatches de cabelo
+      const hairColorEl = document.getElementById("hairColorSwatches");
+      hairColorEl.innerHTML = AVATAR_CONFIG.hairColors.map(color => `
+        <button class="swatch ${data.avatar.hairColor === color ? "selected" : ""}"
+          style="background:${color}"
+          aria-label="Cor do cabelo"
+          onclick="updateAvatar('hairColor', '${color}')"></button>
+      `).join("");
+
+      // Penteados
+      const hairStyleEl = document.getElementById("hairStyleOptions");
+      hairStyleEl.innerHTML = AVATAR_CONFIG.hairStyles.map(st => `
+        <button class="option-card ${data.avatar.hairStyle === st.id ? "selected" : ""}"
+          onclick="updateAvatar('hairStyle', '${st.id}')">${st.label}</button>
+      `).join("");
+
+      // Roupas
+      const outfitEl = document.getElementById("outfitOptions");
+      outfitEl.innerHTML = AVATAR_CONFIG.outfits.map(out => `
+        <button class="option-card ${data.avatar.outfit === out.id ? "selected" : ""}"
+          onclick="updateAvatar('outfit', '${out.id}')">${out.label}</button>
+      `).join("");
+
+      renderRoom();
+    }
+
+    function updateAvatar(key, value) {
+      appState[currentProfile].avatar[key] = value;
+      saveToStorage(true);
+      renderUI();
+    }
+
+    function renderFurnitureCatalog() {
+      const catEl = document.getElementById("furnitureCatalog");
+      catEl.innerHTML = FURNITURE_CATALOG.map(item => `
+        <button class="furniture-item" onclick="addFurniture('${item.id}')">
+          <div style="transform: scale(0.6); height: 48px; display:flex; align-items:center;">
+            ${renderFurnitureSVG(item.id)}
+          </div>
+          <span>+ ${item.label}</span>
+        </button>
+      `).join("");
+    }
+
+    function addFurniture(type) {
+      const uid = "item_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+      appState[currentProfile].items.push({
+        uid,
+        type,
+        x: 180 + Math.floor(Math.random() * 80),
+        y: 240 + Math.floor(Math.random() * 60),
+        flip: false
+      });
+      selectedUid = uid;
+      saveToStorage(true);
+      renderRoom();
+    }
+
+    function renderRoom() {
+      const stage = document.getElementById("roomStage");
+      // Remove apenas itens dinâmicos anteriores
+      stage.querySelectorAll(".placed-item").forEach(el => el.remove());
+
+      const data = appState[currentProfile];
+
+      // 1) Renderiza móveis
+      data.items.forEach(item => {
+        const div = document.createElement("div");
+        div.className = "placed-item" + (selectedUid === item.uid ? " selected" : "");
+        div.style.left = item.x + "px";
+        div.style.top = item.y + "px";
+        div.style.zIndex = item.type === "tapete" ? 1 : Math.floor(item.y);
+
+        div.innerHTML = `
+          <div class="item-controls">
+            <button class="mini-ctrl" title="Espelhar" onclick="flipItem(event, '${item.uid}')">⇄</button>
+            <button class="mini-ctrl" title="Remover" onclick="removeItem(event, '${item.uid}')">✕</button>
+          </div>
+          <div style="transform: scaleX(${item.flip ? -1 : 1});">
+            ${renderFurnitureSVG(item.type)}
+          </div>
+        `;
+
+        enableDrag(div, (newX, newY) => {
+          item.x = newX;
+          item.y = newY;
+          div.style.zIndex = item.type === "tapete" ? 1 : Math.floor(newY);
+        }, () => {
+          selectedUid = item.uid;
+          renderRoom();
+        });
+
+        stage.appendChild(div);
+      });
+
+      // 2) Renderiza o Avatar no quarto
+      const avatarEl = document.createElement("div");
+      avatarEl.className = "placed-item";
+      avatarEl.style.left = data.avatarPos.x + "px";
+      avatarEl.style.top = data.avatarPos.y + "px";
+      avatarEl.style.zIndex = Math.floor(data.avatarPos.y) + 20;
+      avatarEl.innerHTML = renderAvatarSVG(data.avatar, 92);
+
+      enableDrag(avatarEl, (newX, newY) => {
+        data.avatarPos.x = newX;
+        data.avatarPos.y = newY;
+        avatarEl.style.zIndex = Math.floor(newY) + 20;
+      });
+
+      stage.appendChild(avatarEl);
+    }
+
+    function flipItem(e, uid) {
+      e.stopPropagation();
+      const item = appState[currentProfile].items.find(i => i.uid === uid);
+      if (item) {
+        item.flip = !item.flip;
+        saveToStorage(true);
+        renderRoom();
+      }
+    }
+
+    function removeItem(e, uid) {
+      e.stopPropagation();
+      appState[currentProfile].items = appState[currentProfile].items.filter(i => i.uid !== uid);
+      if (selectedUid === uid) selectedUid = null;
+      saveToStorage(true);
+      renderRoom();
+    }
+
+    function enableDrag(el, onMove, onSelect) {
+      let dragging = false;
+      let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+      const stage = document.getElementById("roomStage");
+
+      el.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".mini-ctrl")) return;
+        dragging = true;
+        el.setPointerCapture(e.pointerId);
+        startX = e.clientX;
+        startY = e.clientY;
+        origLeft = parseFloat(el.style.left) || 0;
+        origTop = parseFloat(el.style.top) || 0;
+        if (onSelect) onSelect();
+      });
+
+      el.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const maxX = stage.clientWidth - el.offsetWidth;
+        const maxY = stage.clientHeight - el.offsetHeight;
+        const nextX = Math.max(0, Math.min(maxX, origLeft + (e.clientX - startX)));
+        const nextY = Math.max(90, Math.min(maxY, origTop + (e.clientY - startY)));
+        el.style.left = nextX + "px";
+        el.style.top = nextY + "px";
+        onMove(nextX, nextY);
+      });
+
+      el.addEventListener("pointerup", () => {
+        if (dragging) {
+          dragging = false;
+          saveToStorage(true);
+        }
+      });
+    }
+
+    // Deselecionar ao clicar no fundo vazio do quarto
+    document.getElementById("roomStage").addEventListener("pointerdown", (e) => {
+      if (e.target.id === "roomStage") {
+        selectedUid = null;
+        renderRoom();
+      }
+    });
+
+    // Troca de perfil (Filha 1 / Filha 2)
+    document.querySelectorAll(".profile-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".profile-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentProfile = btn.dataset.profile;
+        selectedUid = null;
+        renderUI();
+      });
+    });
+
+    // Troca de abas laterais
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    document.getElementById("btnSave").addEventListener("click", () => saveToStorage(false));
+    document.getElementById("btnResetRoom").addEventListener("click", () => {
+      appState[currentProfile] = structuredClone(DEFAULT_STATE[currentProfile]);
+      selectedUid = null;
+      saveToStorage(true);
+      renderUI();
+      showToast("Quarto restaurado!");
+    });
+
+    // =========================================================
+    // 4. MINIGAME PONG EMBUTIDO (Igual ao seu desenho!)
+    // =========================================================
+    const pongDialog = document.getElementById("pongDialog");
+    const canvas = document.getElementById("pongCanvas");
+    const ctx = canvas.getContext("2d");
+    let pongLoopId = null;
+
+    const pong = {
+      paddleW: 10,
+      paddleH: 76,
+      playerY: 142,
+      aiY: 142,
+      ballX: 300,
+      ballY: 180,
+      vx: 4.5,
+      vy: 3.2,
+      scorePlayer: 0,
+      scoreAI: 0,
+      keys: { up: false, down: false }
+    };
+
+    function resetBall(dir = 1) {
+      pong.ballX = canvas.width / 2;
+      pong.ballY = canvas.height / 2;
+      pong.vx = 4.5 * dir;
+      pong.vy = (Math.random() * 4 - 2) || 2.5;
+    }
+
+    function updatePong() {
+      // Movimento jogador
+      if (pong.keys.up) pong.playerY -= 6;
+      if (pong.keys.down) pong.playerY += 6;
+      pong.playerY = Math.max(8, Math.min(canvas.height - pong.paddleH - 8, pong.playerY));
+
+      // IA simples para o oponente da direita
+      const aiCenter = pong.aiY + pong.paddleH / 2;
+      if (aiCenter < pong.ballY - 12) pong.aiY += 3.8;
+      else if (aiCenter > pong.ballY + 12) pong.aiY -= 3.8;
+      pong.aiY = Math.max(8, Math.min(canvas.height - pong.paddleH - 8, pong.aiY));
+
+      // Bola
+      pong.ballX += pong.vx;
+      pong.ballY += pong.vy;
+
+      if (pong.ballY <= 8 || pong.ballY >= canvas.height - 8) pong.vy *= -1;
+
+      // Colisão raquete esquerda
+      if (
+        pong.ballX - 6 <= 24 + pong.paddleW &&
+        pong.ballY >= pong.playerY &&
+        pong.ballY <= pong.playerY + pong.paddleH
+      ) {
+        pong.vx = Math.abs(pong.vx) * 1.04;
+      }
+
+      // Colisão raquete direita
+      if (
+        pong.ballX + 6 >= canvas.width - 24 - pong.paddleW &&
+        pong.ballY >= pong.aiY &&
+        pong.ballY <= pong.aiY + pong.paddleH
+      ) {
+        pong.vx = -Math.abs(pong.vx) * 1.04;
+      }
+
+      // Pontuação
+      if (pong.ballX < 0) {
+        pong.scoreAI++;
+        resetBall(1);
+      } else if (pong.ballX > canvas.width) {
+        pong.scorePlayer++;
+        resetBall(-1);
+      }
+    }
+
+    function drawPong() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Linha central retrô vermelha (fiel ao seu desenho!)
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.stroke();
+
+      // Placar
+      ctx.fillStyle = "#ef4444";
+      ctx.font = "bold 26px monospace";
+      ctx.fillText(pong.scorePlayer, canvas.width / 2 - 50, 38);
+      ctx.fillText(pong.scoreAI, canvas.width / 2 + 34, 38);
+
+      // Raquetes e bola
+      ctx.fillRect(24, pong.playerY, pong.paddleW, pong.paddleH);
+      ctx.fillRect(canvas.width - 24 - pong.paddleW, pong.aiY, pong.paddleW, pong.paddleH);
+      ctx.fillRect(pong.ballX - 5, pong.ballY - 5, 10, 10);
+    }
+
+    function loopPong() {
+      updatePong();
+      drawPong();
+      pongLoopId = requestAnimationFrame(loopPong);
+    }
+
+    document.getElementById("openPongBtn").addEventListener("click", () => {
+      pong.scorePlayer = 0;
+      pong.scoreAI = 0;
+      resetBall(1);
+      pongDialog.showModal();
+      loopPong();
+    });
+
+    document.getElementById("closePongBtn").addEventListener("click", () => {
+      cancelAnimationFrame(pongLoopId);
+      pongDialog.close();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") pong.keys.up = true;
+      if (e.key === "ArrowDown") pong.keys.down = true;
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowUp") pong.keys.up = false;
+      if (e.key === "ArrowDown") pong.keys.down = false;
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleY = canvas.height / rect.height;
+      const mouseY = (e.clientY - rect.top) * scaleY;
+      pong.playerY = Math.max(8, Math.min(canvas.height - pong.paddleH - 8, mouseY - pong.paddleH / 2));
+    });
+
+    // Inicialização
+    renderFurnitureCatalog();
+    renderUI();
+  </script>
+</body>
+</html>
