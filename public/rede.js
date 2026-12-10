@@ -31,10 +31,11 @@ const RedeJogos = (() => {
     };
   }
 
-  function conectar(codigo, callbacks = {}, opcoes = {}) {
+function conectar(codigo, callbacks = {}, opcoes = {}) {
     desconectar();
     codigoAtual = String(codigo || '').trim().toUpperCase();
-    handlers = callbacks || {};
+    const cb = callbacks || {};
+    handlers = cb;
 
     return new Promise((resolve, reject) => {
       let abriu = false;
@@ -49,22 +50,22 @@ const RedeJogos = (() => {
       socket.addEventListener('message', ev => {
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
-        handlers.onMensagem?.(msg);
+        cb.onMensagem?.(msg);
       });
 
       socket.addEventListener('close', ev => {
         if (ws === socket) ws = null;
         if (!abriu) reject(new Error('Falha ao conectar na sala.'));
-        handlers.onFechar?.(ev);
+        cb.onFechar?.(ev);
       });
 
       socket.addEventListener('error', () => {
         if (!abriu) reject(new Error('Erro de conexão WebSocket.'));
-        handlers.onErro?.();
+        cb.onErro?.();
       });
     });
   }
-
+   
   function enviar(payload) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     ws.send(JSON.stringify(payload));
