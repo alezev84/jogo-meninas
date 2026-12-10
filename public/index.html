@@ -166,11 +166,21 @@ canvas{image-rendering:pixelated}
   .mesa.muitas .carta::before{font-size:1.25rem}
   .mesa.muitas .carta.aberta span{display:none} /* o nome segue no aria-label */
 }
+/* Corrida online (quiz e tabuada) */
+.em-corrida>:not(.corrida){display:none!important}
+.corrida-sala strong{font-size:1.5rem;letter-spacing:.1em}
+.corrida-lista{list-style:none;padding:0;display:grid;gap:var(--e1)}
+.corrida-lista li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--e1);background:var(--cartao);border-radius:var(--raio);padding:var(--e1) var(--e2)}
+.corrida-lista progress{flex:1;min-width:4rem;accent-color:var(--destaque)}
+.corrida input{font:600 1rem Fredoka,system-ui,sans-serif;text-transform:uppercase;text-align:center;min-height:var(--toque);border:2px solid var(--borda);border-radius:var(--raio);background:var(--cartao);color:var(--texto)}
+.corrida button:disabled{opacity:.6;cursor:default}
+.corrida .respostas button:disabled:not(.certa,.errada){opacity:.6}
 /* Na partida online, sala e botão de sair descem para depois do tabuleiro. */
 #jogo-memoria:has(>#mem-partida:not(.hidden))>#mem-online-box{order:1}
 /* Tela pequena ou baixa: durante a partida o cabeçalho some para o tabuleiro caber ("← Jogos" continua). */
 @media (max-width:47.999rem),(max-height:45rem){
   body:has(#tela-jogos:not(.hidden) #jogo-memoria:not(.hidden) #mem-partida:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
+  body:has(#tela-jogos:not(.hidden) section:not(.hidden)>.corrida :is(.respostas,.teclado)) :is(h1,.trocar-perfil,.nav){display:none}
 }
 .carta{aspect-ratio:3/4;padding:.25rem;display:grid;place-items:center;align-content:center;background:var(--destaque);min-width:0}
 .carta::before{content:"?";color:var(--sobre-destaque);font-size:1.75rem}
@@ -434,6 +444,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 <script src="linha4.js"></script>
 <script src="perguntas.js"></script>
 <script src="quiz.js"></script>
+<script src="corrida.js"></script>
 <script src="chess.min.js"></script>
 <script src="xadrez.js"></script>
 <script src="baralho.js"></script>
