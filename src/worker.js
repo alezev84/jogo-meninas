@@ -65,6 +65,17 @@ export class SalaDO {
     this.jogo = 'linha4';
     this.maxJogadores = MAX_JOGADORES_PADRAO;
     this.estado = criarEstadoLiga4();
+
+    // A sala hiberna quando fica parada e perde a memória: ao acordar, relê o que foi salvo.
+    ctx.blockConcurrencyWhile(async () => {
+      const salvo = await ctx.storage.get('sala');
+      if (salvo) Object.assign(this, salvo);
+    });
+  }
+
+  salvar() {
+    const { configurado, jogo, maxJogadores, estado } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado });
   }
 
   aplicarConfigSePreciso(params) {
@@ -83,10 +94,12 @@ export class SalaDO {
       };
     }
     this.configurado = true;
+    this.salvar();
   }
 
   socketsAtivos() {
-    return this.ctx.getWebSockets();
+    // Ignora conexões que estão fechando, para não contar quem já saiu.
+    return this.ctx.getWebSockets().filter(ws => ws.readyState === 1);
   }
 
   metaDoSocket(ws) {
@@ -254,6 +267,7 @@ export class SalaDO {
         vencedoras,
       };
 
+      this.salvar();
       this.broadcast(this.payloadSala({ ultimaColuna: Number(msg.col) }));
       return;
     }
@@ -261,6 +275,7 @@ export class SalaDO {
     if (msg?.tipo === 'reiniciar') {
       if (quem < 1 || quem > 2) return;
       this.estado = criarEstadoLiga4();
+      this.salvar();
       this.broadcast(this.payloadSala({ reiniciou: true }));
     }
   }
@@ -283,6 +298,7 @@ export class SalaDO {
       }
       if (msg.estado && typeof msg.estado === 'object') {
         this.estado = msg.estado;
+        this.salvar();
         this.broadcast(this.payloadSala({ autor: quem, acao: msg.acao || null }));
       }
       return;
