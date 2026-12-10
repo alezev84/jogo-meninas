@@ -235,7 +235,7 @@ document.addEventListener('click', async e => {
     try {
       online4.status = 'Criando sala…';
       atualizarCaixaOnline4();
-      const codigo = await RedeJogos.criarSala();
+      const { codigo } = await RedeJogos.criarSala({ jogo: 'linha4', maxJogadores: 2 });
       await entrarSala4(codigo);
     } catch (err) {
       console.error(err);
