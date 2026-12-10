@@ -3,6 +3,8 @@
 const COLS = 7;
 const LINS = 6;
 const CODIGOS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_JOGADORES_PADRAO = 4;
+const MAX_JOGADORES_TETO = 6;
 
 function gerarCodigo(tamanho = 4) {
   let saida = '';
@@ -10,6 +12,12 @@ function gerarCodigo(tamanho = 4) {
     saida += CODIGOS[Math.floor(Math.random() * CODIGOS.length)];
   }
   return saida;
+}
+
+function normalizarMaxJogadores(valor) {
+  const n = Number(valor);
+  if (!Number.isInteger(n)) return MAX_JOGADORES_PADRAO;
+  return Math.max(2, Math.min(MAX_JOGADORES_TETO, n));
 }
 
 function soltarFicha(tab, col, quem) {
@@ -39,7 +47,7 @@ function acharQuatro(tab) {
   return null;
 }
 
-function criarEstadoInicial() {
+function criarEstadoLiga4() {
   return {
     tab: Array(COLS * LINS).fill(0),
     vez: 1,
@@ -53,16 +61,41 @@ export class SalaDO {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.estado = criarEstadoInicial();
+    this.configurado = false;
+    this.jogo = 'linha4';
+    this.maxJogadores = MAX_JOGADORES_PADRAO;
+    this.estado = criarEstadoLiga4();
+  }
+
+  aplicarConfigSePreciso(params) {
+    if (this.configurado) return;
+    if (params?.jogo) this.jogo = String(params.jogo);
+    if (params?.maxJogadores !== undefined) {
+      this.maxJogadores = normalizarMaxJogadores(params.maxJogadores);
+    }
+    if (this.jogo === 'linha4') {
+      this.estado = criarEstadoLiga4();
+    } else {
+      this.estado = {
+        jogo: this.jogo,
+        fase: 'lobby',
+        dados: {},
+      };
+    }
+    this.configurado = true;
   }
 
   socketsAtivos() {
     return this.ctx.getWebSockets();
   }
 
+  metaDoSocket(ws) {
+    return ws.deserializeAttachment() || { jogador: 0, nome: '' };
+  }
+
   jogadorDoSocket(ws) {
-    const meta = ws.deserializeAttachment();
-    return meta?.jogador ?? null;
+    const j = this.metaDoSocket(ws).jogador;
+    return Number.isInteger(j) ? j : 0;
   }
 
   enviar(ws, payload) {
@@ -84,19 +117,37 @@ export class SalaDO {
     }
   }
 
-  ocupados() {
-    return new Set(
-      this.socketsAtivos()
-        .map(ws => this.jogadorDoSocket(ws))
-        .filter(j => j === 1 || j === 2)
-    );
+  jogadoresConectados() {
+    const lista = [];
+    for (const ws of this.socketsAtivos()) {
+      const meta = this.metaDoSocket(ws);
+      if (meta.jogador >= 1 && meta.jogador <= this.maxJogadores) {
+        lista.push({
+          jogador: meta.jogador,
+          nome: meta.nome || `Jogador ${meta.jogador}`,
+        });
+      }
+    }
+    return lista.sort((a, b) => a.jogador - b.jogador);
   }
 
-  payloadEstado(extra = {}) {
+  assentosOcupados() {
+    return new Set(this.jogadoresConectados().map(j => j.jogador));
+  }
+
+  anfitriaoAtual() {
+    const conectados = this.jogadoresConectados();
+    return conectados.length ? conectados[0].jogador : 1;
+  }
+
+  payloadSala(extra = {}) {
     return {
       tipo: 'estado',
+      jogo: this.jogo,
+      maxJogadores: this.maxJogadores,
+      anfitriao: this.anfitriaoAtual(),
       estado: this.estado,
-      jogadoresConectados: [...this.ocupados()].sort(),
+      jogadoresConectados: this.jogadoresConectados(),
       ...extra,
     };
   }
@@ -104,10 +155,24 @@ export class SalaDO {
   async fetch(request) {
     const url = new URL(request.url);
 
+    if (url.pathname === '/init' && request.method === 'POST') {
+      let body = {};
+      try { body = await request.json(); } catch {}
+      this.aplicarConfigSePreciso(body);
+      return Response.json({
+        ok: true,
+        jogo: this.jogo,
+        maxJogadores: this.maxJogadores,
+      });
+    }
+
     if (url.pathname === '/info') {
+      this.aplicarConfigSePreciso({});
       return Response.json({
         existe: true,
-        jogadoresConectados: this.ocupados().size,
+        jogo: this.jogo,
+        maxJogadores: this.maxJogadores,
+        jogadoresConectados: this.jogadoresConectados().length,
       });
     }
 
@@ -119,46 +184,53 @@ export class SalaDO {
       return new Response('Esperado WebSocket', { status: 426 });
     }
 
-    const ocupados = this.ocupados();
-    let papel = null;
-    if (!ocupados.has(1)) papel = 1;
-    else if (!ocupados.has(2)) papel = 2;
-    else papel = 0; // espectador, caso 3+ abram o mesmo código
+    this.aplicarConfigSePreciso({
+      jogo: url.searchParams.get('jogo') || undefined,
+      maxJogadores: url.searchParams.get('max') || undefined,
+    });
+
+    const ocupados = this.assentosOcupados();
+    let papel = 0; // 0 = espectador
+    for (let vaga = 1; vaga <= this.maxJogadores; vaga++) {
+      if (!ocupados.has(vaga)) {
+        papel = vaga;
+        break;
+      }
+    }
+
+    const nomeBruto = (url.searchParams.get('nome') || '').trim().slice(0, 24);
+    const nome = nomeBruto || (papel > 0 ? `Jogador ${papel}` : 'Espectador');
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ jogador: papel });
+    server.serializeAttachment({ jogador: papel, nome });
 
     this.enviar(server, {
       tipo: 'boas_vindas',
       jogador: papel,
+      nome,
+      jogo: this.jogo,
+      maxJogadores: this.maxJogadores,
+      anfitriao: this.anfitriaoAtual(),
       estado: this.estado,
-      jogadoresConectados: [...this.ocupados()].sort(),
+      jogadoresConectados: this.jogadoresConectados(),
     });
 
-    this.broadcast(this.payloadEstado());
+    this.broadcast(this.payloadSala());
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(ws, message) {
-    let msg;
-    try {
-      msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message));
-    } catch {
-      this.enviar(ws, { tipo: 'erro', mensagem: 'Mensagem inválida.' });
-      return;
-    }
-
-    const quem = this.jogadorDoSocket(ws);
+  tratarMensagemLiga4(ws, quem, msg) {
+    const totalJogadores = this.jogadoresConectados().length;
 
     if (msg?.tipo === 'jogar') {
-      if (quem !== 1 && quem !== 2) {
-        this.enviar(ws, { tipo: 'erro', mensagem: 'A sala já tem 2 jogadores.' });
+      if (quem < 1 || quem > 2) {
+        this.enviar(ws, { tipo: 'erro', mensagem: 'Apenas os 2 jogadores da partida podem jogar.' });
         return;
       }
-      if (this.ocupados().size < 2) {
+      if (totalJogadores < 2) {
         this.enviar(ws, { tipo: 'erro', mensagem: 'Espere a outra pessoa entrar na sala.' });
         return;
       }
@@ -182,25 +254,53 @@ export class SalaDO {
         vencedoras,
       };
 
-      this.broadcast(this.payloadEstado({ ultimaColuna: Number(msg.col) }));
+      this.broadcast(this.payloadSala({ ultimaColuna: Number(msg.col) }));
       return;
     }
 
     if (msg?.tipo === 'reiniciar') {
-      if (quem !== 1 && quem !== 2) return;
-      this.estado = criarEstadoInicial();
-      this.broadcast(this.payloadEstado({ reiniciou: true }));
+      if (quem < 1 || quem > 2) return;
+      this.estado = criarEstadoLiga4();
+      this.broadcast(this.payloadSala({ reiniciou: true }));
+    }
+  }
+
+  webSocketMessage(ws, message) {
+    let msg;
+    try {
+      msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message));
+    } catch {
+      this.enviar(ws, { tipo: 'erro', mensagem: 'Mensagem inválida.' });
+      return;
+    }
+
+    const quem = this.jogadorDoSocket(ws);
+
+    if (msg?.tipo === 'atualizar_estado_jogo' && this.jogo !== 'linha4') {
+      if (quem < 1 || quem > this.maxJogadores) {
+        this.enviar(ws, { tipo: 'erro', mensagem: 'Espectadores não alteram o jogo.' });
+        return;
+      }
+      if (msg.estado && typeof msg.estado === 'object') {
+        this.estado = msg.estado;
+        this.broadcast(this.payloadSala({ autor: quem, acao: msg.acao || null }));
+      }
+      return;
+    }
+
+    if (this.jogo === 'linha4') {
+      this.tratarMensagemLiga4(ws, quem, msg);
     }
   }
 
   webSocketClose(ws) {
     try { ws.close(); } catch {}
-    this.broadcast(this.payloadEstado());
+    this.broadcast(this.payloadSala());
   }
 
   webSocketError(ws) {
     try { ws.close(); } catch {}
-    this.broadcast(this.payloadEstado());
+    this.broadcast(this.payloadSala());
   }
 }
 
@@ -209,11 +309,22 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/sala/criar' && request.method === 'POST') {
+      let body = {};
+      try { body = await request.json(); } catch {}
+
+      const jogo = String(body.jogo || 'linha4');
+      const maxJogadores = normalizarMaxJogadores(body.maxJogadores ?? (jogo === 'linha4' ? 2 : 4));
       const codigo = gerarCodigo(4);
       const id = env.SALAS.idFromName(codigo);
       const stub = env.SALAS.get(id);
-      await stub.fetch(new Request('https://sala.internal/info'));
-      return Response.json({ codigo });
+
+      await stub.fetch(new Request('https://sala.internal/init', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jogo, maxJogadores }),
+      }));
+
+      return Response.json({ codigo, jogo, maxJogadores });
     }
 
     if (url.pathname === '/ws/sala') {
