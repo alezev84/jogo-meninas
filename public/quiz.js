@@ -4,7 +4,7 @@
 const CHAVE_QUIZ = 'quiz.v1';
 const POR_PARTIDA = 8;
 const MATERIAS = { portugues: 'Português', matematica: 'Matemática', ciencias: 'Ciências', geografia: 'Geografia', historia: 'História', misto: 'Misturado' };
-const ANOS = [['3', '3º ano'], ['5', '5º ano']];
+const ANOS = [['3', 'Fácil'], ['5', 'Difícil']];
 
 // Cada molde devolve [enunciado, resposta]
 const MOLDES = {
