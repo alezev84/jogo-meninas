@@ -31,14 +31,14 @@ function problema(ano) {
 }
 
 // Prefere perguntas que ainda não apareceram neste aparelho
-function sortearPerguntas(materia, ano) {
+function sortearPerguntas(materia, ano, total = POR_PARTIDA) {
   const materias = materia === 'misto' ? Object.keys(MATERIAS).filter(m => m !== 'misto') : [materia];
   const vistas = new Set(Dados.ler(CHAVE_QUIZ)?.vistas ?? []);
   let fila = materias.flatMap(m => m === 'matematica'
-    ? Array.from({ length: materia === 'misto' ? 3 : POR_PARTIDA }, () => problema(ano))
+    ? Array.from({ length: materia === 'misto' ? 3 : total }, () => problema(ano))
     : BANCO[m][ano]);
   fila = embaralhar(fila).sort((a, b) => vistas.has(a[0]) - vistas.has(b[0]));
-  return embaralhar(fila.slice(0, POR_PARTIDA)).map(([texto, certa, ...erradas]) => ({ texto, certa, opcoes: embaralhar([certa, ...erradas]) }));
+  return embaralhar(fila.slice(0, total)).map(([texto, certa, ...erradas]) => ({ texto, certa, opcoes: embaralhar([certa, ...erradas]) }));
 }
 function marcarVista(texto) {
   const dados = Dados.ler(CHAVE_QUIZ) ?? {};
@@ -57,6 +57,7 @@ function montarAjustesQuiz() {
     escolha(ajustesQuiz, dois ? 'Ano do 🟣 Jogador 1' : 'Ano', 'quizAno0', ANOS),
     ...(dois ? [escolha(ajustesQuiz, 'Ano do 🟠 Jogador 2', 'quizAno1', ANOS)] : []),
     el('button', { type: 'button', id: 'quiz-comecar', textContent: '▶️ Começar' }),
+    el('button', { type: 'button', textContent: '🏁 Corrida online', onclick: () => Corrida.abrir('quiz') }),
   );
 }
 const mostrarQuiz = parte => ['quiz-ajustes', 'quiz-pronto', 'quiz-pergunta', 'quiz-fim'].forEach(id => $(id).classList.toggle('hidden', id !== parte));
@@ -122,6 +123,7 @@ $('quiz-outra').addEventListener('click', () => JOGOS.quiz.iniciar());
 
 JOGOS.quiz = {
   nome: 'Quiz', icone: '🧠',
-  ajuda: ['São 8 perguntas. Toque na resposta que achar certa.', 'Depois de ler a correção, toque em Continuar.', 'No duelo, cada um joga a sua vez, no seu ano.', 'Ganha quem acertar mais. Se empatar, vale o menor tempo.'],
-  iniciar() { quiz = null; montarAjustesQuiz(); mostrarQuiz('quiz-ajustes'); },
+  ajuda: ['São 8 perguntas. Toque na resposta que achar certa.', 'Depois de ler a correção, toque em Continuar.', 'No duelo, cada um joga a sua vez, no seu ano.', 'Corrida online: todos respondem ao mesmo tempo, cada um no seu aparelho.', 'Ganha quem acertar mais. Se empatar, vale o menor tempo.'],
+  iniciar() { this.parar(); quiz = null; montarAjustesQuiz(); mostrarQuiz('quiz-ajustes'); },
+  parar() { Corrida.fechar(); },
 };
