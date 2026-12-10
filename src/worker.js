@@ -5,6 +5,9 @@ const LINS = 6;
 const CODIGOS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_JOGADORES_PADRAO = 4;
 const MAX_JOGADORES_TETO = 6;
+const JOGOS_CORRIDA = ['quiz', 'tabuada'];
+const CONTAGEM_MS = 3000;
+const MAX_PERGUNTAS = 15;
 
 function gerarCodigo(tamanho = 4) {
   let saida = '';
@@ -280,6 +283,51 @@ export class SalaDO {
     }
   }
 
+  // Corrida de perguntas (quiz e tabuada): a sala guarda o placar e marca o tempo.
+  async tratarMensagemCorrida(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    const conectados = this.jogadoresConectados();
+    if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
+
+    if (msg?.tipo === 'corrida_iniciar') {
+      if (quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      if (conectados.length < 2) return erro('Espere a outra pessoa entrar na sala.');
+      const perguntas = (Array.isArray(msg.perguntas) ? msg.perguntas : [])
+        .slice(0, MAX_PERGUNTAS)
+        .map(p => ({
+          texto: String(p?.texto ?? '').slice(0, 200),
+          certa: String(p?.certa ?? '').slice(0, 80),
+          ...(Array.isArray(p?.opcoes) ? { opcoes: p.opcoes.slice(0, 4).map(o => String(o).slice(0, 80)) } : {}),
+        }));
+      if (!perguntas.length) return erro('Não recebi as perguntas.');
+
+      this.estado = {
+        jogo: this.jogo,
+        fase: 'jogando',
+        rodada: (this.estado.rodada || 0) + 1,
+        inicio: Date.now() + CONTAGEM_MS,
+        perguntas,
+        placar: Object.fromEntries(conectados.map(j => [j.jogador, { nome: j.nome, n: 0, acertos: 0, tempo: 0 }])),
+      };
+      await this.salvar();
+      this.broadcast(this.payloadSala({ faltam: CONTAGEM_MS }));
+      return;
+    }
+
+    if (msg?.tipo === 'corrida_resposta') {
+      const e = this.estado;
+      const eu = e.placar?.[quem];
+      // n confere a ordem: resposta repetida ou atrasada é ignorada
+      if (!eu || msg.rodada !== e.rodada || msg.n !== eu.n || eu.n >= e.perguntas.length) return;
+      if (Date.now() < e.inicio - 500) return;
+      if (String(msg.resposta) === e.perguntas[eu.n].certa) eu.acertos++;
+      eu.n++;
+      eu.tempo = Math.max(0, Date.now() - e.inicio);
+      await this.salvar();
+      this.broadcast(this.payloadSala({ faltam: Math.max(0, e.inicio - Date.now()) }));
+    }
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -290,6 +338,8 @@ export class SalaDO {
     }
 
     const quem = this.jogadorDoSocket(ws);
+
+    if (JOGOS_CORRIDA.includes(this.jogo)) return this.tratarMensagemCorrida(ws, quem, msg);
 
     if (msg?.tipo === 'atualizar_estado_jogo' && this.jogo !== 'linha4') {
       if (quem < 1 || quem > this.maxJogadores) {
