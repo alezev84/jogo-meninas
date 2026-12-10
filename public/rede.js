@@ -1,32 +1,44 @@
 'use strict';
-/* Cliente WebSocket para salas em Durable Objects.
-   Namespace isolado: RedeJogos */
+/* Cliente WebSocket genérico para salas em Durable Objects.
+   Suporta até 6 jogadores e múltiplos jogos via namespace RedeJogos. */
 
 const RedeJogos = (() => {
   let ws = null;
   let handlers = null;
   let codigoAtual = null;
 
-  function wsUrl(codigo) {
+  function wsUrl(codigo, opcoes = {}) {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${location.host}/ws/sala?codigo=${encodeURIComponent(codigo)}`;
+    const qs = new URLSearchParams({ codigo });
+    if (opcoes.nome) qs.set('nome', String(opcoes.nome).slice(0, 24));
+    if (opcoes.jogo) qs.set('jogo', String(opcoes.jogo));
+    if (opcoes.maxJogadores) qs.set('max', String(opcoes.maxJogadores));
+    return `${proto}//${location.host}/ws/sala?${qs.toString()}`;
   }
 
-  async function criarSala() {
-    const resp = await fetch('/api/sala/criar', { method: 'POST' });
+  async function criarSala({ jogo = 'linha4', maxJogadores = 4 } = {}) {
+    const resp = await fetch('/api/sala/criar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jogo, maxJogadores }),
+    });
     if (!resp.ok) throw new Error('Não foi possível criar a sala.');
     const data = await resp.json();
-    return String(data.codigo || '').toUpperCase();
+    return {
+      codigo: String(data.codigo || '').toUpperCase(),
+      jogo: data.jogo || jogo,
+      maxJogadores: Number(data.maxJogadores || maxJogadores),
+    };
   }
 
-  function conectar(codigo, callbacks) {
+  function conectar(codigo, callbacks = {}, opcoes = {}) {
     desconectar();
     codigoAtual = String(codigo || '').trim().toUpperCase();
     handlers = callbacks || {};
 
     return new Promise((resolve, reject) => {
       let abriu = false;
-      const socket = new WebSocket(wsUrl(codigoAtual));
+      const socket = new WebSocket(wsUrl(codigoAtual, opcoes));
       ws = socket;
 
       socket.addEventListener('open', () => {
