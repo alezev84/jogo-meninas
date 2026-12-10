@@ -12,7 +12,7 @@
 :root{
   --fundo:#f4f0fb; --cartao:#fff; --texto:#2d2340; --suave:#6a5f80; --borda:#d9d0ea;
   --destaque:#6d3fd1; --sobre-destaque:#fff; --parede:#cfe8f5; --piso:#d9a877;
-  --e1:.5rem; --e2:1rem; --e3:1.5rem; --raio:1rem; --toque:3rem;
+  --e1:.5rem; --e2:1rem; --e3:1.5rem; --raio:1rem; --toque:2.75rem; /* 44px: mínimo confortável para o dedo */
 }
 @media (prefers-color-scheme:dark){:root{
   --fundo:#1c1728; --cartao:#2a2339; --texto:#f2edfc; --suave:#b9aed0; --borda:#463c5e;
@@ -155,8 +155,10 @@ canvas{image-rendering:pixelated}
 .menu-jogos button{min-height:5rem;font-size:1.25rem}
 .barra{display:flex;justify-content:space-between;align-items:center;gap:var(--e1)}
 .barra h2{margin:0}
-.mesa{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--e1)}
-@media (min-width:48rem){#jogo-memoria{width:min(48rem,92vw);justify-self:center}.mesa.muitas{grid-template-columns:repeat(8,1fr)}}
+.mesa{display:grid;gap:var(--e1)}
+/* Carta com largura máxima: encolhe no celular e não estica no computador. */
+.mesa{grid-template-columns:repeat(4,minmax(0,var(--carta,clamp(4rem,12dvh,6rem))));justify-content:center}
+@media (min-width:48rem){.mesa.muitas{--carta:clamp(4rem,12dvh,5rem);grid-template-columns:repeat(8,minmax(0,var(--carta)))}}
 .carta{aspect-ratio:3/4;padding:.25rem;display:grid;place-items:center;align-content:center;background:var(--destaque);min-width:0}
 .carta::before{content:"?";color:var(--sobre-destaque);font-size:1.75rem}
 .carta canvas,.carta span{display:none}
@@ -188,8 +190,9 @@ canvas{image-rendering:pixelated}
 .casax.sel{box-shadow:inset 0 0 0 4px #6d3fd1}
 .casax.xeque{background:#f08080}
 .casax.dest::after{content:"";position:absolute;width:30%;aspect-ratio:1;border-radius:50%;background:#6d3fd1aa}
-.direcoes.dois{grid-template-columns:1fr 1fr}
-@media (min-width:48rem){#jogo-xadrez{width:min(34rem,92vw);justify-self:center}}
+.direcoes.dois{grid-template-columns:repeat(2,minmax(0,1fr))}
+.direcoes input{width:100%;min-width:0}
+.direcoes.dois:has(>.hidden)>*{grid-column:1/-1}
 .ajuda{margin:auto;max-width:min(22rem,90vw);border:0;border-radius:var(--raio);padding:var(--e3);background:var(--cartao);color:var(--texto)}
 .ajuda::backdrop{background:#0008}
 .ajuda ul{padding-left:1.25rem;margin:var(--e2) 0}
@@ -218,7 +221,6 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 .jogo-pronto{display:flex;gap:.25rem;padding:var(--e1) var(--e1) .25rem;border:2px dashed #2e8b57;border-radius:var(--raio);position:relative}
 .jogo-pronto::after{content:"✓";position:absolute;top:-.75rem;right:-.5rem;width:1.5rem;height:1.5rem;display:grid;place-items:center;border-radius:50%;background:#1f6b42;color:#fff;font-size:.875rem}
 #pif-bater{background:#1f6b42;border-color:#1f6b42;color:#fff;font-size:1.25rem}
-@media (min-width:48rem){#jogo-pif,#jogo-maumau{width:min(34rem,92vw);justify-self:center}}
 </style>
 <style>
 /* Batalha naval */
@@ -237,7 +239,6 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 .frota{list-style:none;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:var(--e1);font-size:.875rem}
 .frota li{background:var(--cartao);border-radius:var(--raio);padding:0 var(--e1)}
 .frota li.fora{text-decoration:line-through;color:var(--suave)}
-@media (min-width:48rem){#jogo-naval{width:min(30rem,92vw);justify-self:center}}
 </style>
 <main class="jogo hidden" id="tela-jogos">
   <nav id="menu-jogos" class="menu-jogos" aria-label="Escolha um jogo"></nav>
@@ -372,6 +373,17 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 </dialog>
 
 <style>
+/* Largura das telas de jogo: todas centralizadas; cada jogo só muda --largura. */
+.jogo{max-width:48rem;grid-template-columns:minmax(0,1fr)}
+.jogo>*{width:100%;max-width:var(--largura,24rem);justify-self:center}
+#jogo-memoria{--largura:48rem}
+#jogo-xadrez,#jogo-maumau,#jogo-pif{--largura:34rem}
+#jogo-naval{--largura:30rem}
+#jogo-memoria>:not(#mem-partida),#mem-partida>:not(.mesa){width:100%;max-width:24rem;justify-self:center}
+/* Opções compactas e centralizadas nas telas de configuração */
+.jogo .grade{display:flex;flex-wrap:wrap;justify-content:center;margin:0}
+.jogo .grade .opcao{flex:0 1 5.5rem}
+.jogo .grade .opcao span{padding:var(--e1) .25rem}
 .trocar-perfil{display:block;margin:0 auto var(--e2)}
 .perfis{width:min(22rem,92vw);text-align:center}
 .perfis-lista{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,1fr);gap:var(--e2);margin:var(--e2) 0}
