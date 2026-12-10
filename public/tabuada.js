@@ -30,6 +30,7 @@ function montarAjustesTabuada() {
     escolha(dois ? 'Nível do 🟣 Jogador 1' : 'Nível', 'nivel0', niveis),
     ...(dois ? [escolha('Nível do 🟠 Jogador 2', 'nivel1', niveis)] : []),
     el('button', { type: 'button', id: 'tab-comecar', textContent: '▶️ Começar' }),
+    el('button', { type: 'button', textContent: '🏁 Corrida online', onclick: () => Corrida.abrir('tabuada') }),
   );
 }
 
@@ -119,7 +120,7 @@ document.addEventListener('keydown', e => {
 
 JOGOS.tabuada = {
   nome: 'Tabuada', icone: '✖️',
-  ajuda: ['São 10 contas de multiplicar.', 'Digite a resposta e toque em OK.', 'Ganha quem acertar mais. Se empatar nos acertos, vale o menor tempo.', 'No duelo, cada um joga a sua vez e pode escolher o próprio nível.'],
+  ajuda: ['São 10 contas de multiplicar.', 'Digite a resposta e toque em OK.', 'Ganha quem acertar mais. Se empatar nos acertos, vale o menor tempo.', 'No duelo, cada um joga a sua vez e pode escolher o próprio nível.', 'Corrida online: todos respondem ao mesmo tempo, cada um no seu aparelho.'],
   iniciar() { this.parar(); duelo = null; montarAjustesTabuada(); mostrar('tab-ajustes'); },
-  parar() { clearTimeout(esperaTabuada); clearInterval(relogioTabuada); },
+  parar() { Corrida.fechar(); clearTimeout(esperaTabuada); clearInterval(relogioTabuada); },
 };
