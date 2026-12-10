@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meu Avatar e Meu Quarto</title>
+<meta name="claude:search" content="Editor de avatar em pixel art para crianças. Escolha tom de pele, olhos, cabelo, roupa (inclusive de épocas de 1810 a 1980), sapato e chapéus, sorteie combinações e guarde looks no navegador. Depois decore o quarto com móveis, parede e piso e ande por ele. Estilo jogo de vestir boneca, protótipo com desenhos provisórios.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap">
+<style>
+/* Tema: troque as variáveis e o site inteiro muda. Espaçamentos em múltiplos de 8px. */
+:root{
+  --fundo:#f4f0fb; --cartao:#fff; --texto:#2d2340; --suave:#6a5f80; --borda:#d9d0ea;
+  --destaque:#6d3fd1; --sobre-destaque:#fff; --parede:#cfe8f5; --piso:#d9a877;
+  --e1:.5rem; --e2:1rem; --e3:1.5rem; --raio:1rem; --toque:3rem;
+}
+@media (prefers-color-scheme:dark){:root{
+  --fundo:#1c1728; --cartao:#2a2339; --texto:#f2edfc; --suave:#b9aed0; --borda:#463c5e;
+  --destaque:#b99aff; --sobre-destaque:#1c1728; --parede:#3d5b73; --piso:#8a6241;
+}}
+*{box-sizing:border-box;margin:0}
+body{font:400 1rem/1.5 Fredoka,system-ui,sans-serif;background:var(--fundo);color:var(--texto);padding:var(--e2)}
+h1{font-size:clamp(1.5rem,6vw,2rem);letter-spacing:-.01em;line-height:1.2;text-align:center;margin-bottom:var(--e2)}
+h2{font-size:1.25rem;margin-bottom:var(--e1)}
+button{font:600 1rem Fredoka,system-ui,sans-serif;min-height:var(--toque);padding:0 var(--e2);border-radius:var(--raio);border:2px solid var(--destaque);background:var(--cartao);color:var(--texto);cursor:pointer}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--destaque);outline-offset:3px}
+canvas{image-rendering:pixelated}
+.hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{max-width:56rem;margin:auto;display:grid;gap:var(--e2)}
+.palco{position:sticky;top:0;z-index:2;background:var(--fundo);padding-bottom:var(--e1)}
+.quarto{position:relative;display:grid;place-items:center;height:clamp(14rem,36vh,22rem);border-radius:var(--raio);background:linear-gradient(var(--parede) 78%,var(--piso) 78%)}
+.quarto canvas{height:100%;aspect-ratio:1}
+.carregando{position:absolute;background:var(--cartao);padding:var(--e1) var(--e2);border-radius:var(--raio)}
+.acoes{display:grid;grid-template-columns:1fr 1fr;gap:var(--e1);margin-top:var(--e1)}
+.acoes .principal{background:var(--destaque);color:var(--sobre-destaque)}
+@media (min-width:48rem){.app{grid-template-columns:1fr 1fr;align-items:start}.palco{top:var(--e2)}}
+</style>
+<style>
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:var(--e1);max-width:56rem;margin:0 auto var(--e2)}
+.nav a{display:grid;place-items:center;min-height:var(--toque);border:2px solid var(--destaque);border-radius:var(--raio);color:var(--texto);text-decoration:none;font-weight:600}
+.nav a[aria-current]{background:var(--destaque);color:var(--sobre-destaque)}
+</style>
+<h1 id="titulo">Meu Avatar</h1>
+<button type="button" id="trocar-perfil" class="trocar-perfil">👤 Quem vai brincar?</button>
+<nav class="nav" aria-label="Telas"><a href="#avatar" aria-current="page">👧 Avatar</a><a href="#quarto">🛏️ Quarto</a></nav>
+<main class="app" id="tela-avatar">
+  <section class="palco" aria-label="Seu personagem">
+    <div class="quarto">
+      <canvas id="avatar" width="64" height="64" role="img" aria-label="Seu avatar"></canvas>
+      <p id="carregando" class="carregando" role="status">Carregando desenhos…</p>
+    </div>
+    <div class="acoes">
+      <button type="button" id="surpresa">🎲 Surpresa</button>
+      <button type="button" id="guardar" class="principal">💾 Guardar look</button>
+    </div>
+  </section>
+
+  <div>
+    <style>
+    .painel{background:var(--cartao);border-radius:var(--raio);padding:var(--e2)}
+    fieldset{border:0;padding:0;min-width:0}
+    legend{font-weight:600;margin-bottom:var(--e1)}
+    .abas{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--e1);margin-bottom:var(--e2)}
+    .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.5rem,1fr));gap:var(--e1);margin-bottom:var(--e2)}
+    .cores{display:flex;flex-wrap:wrap;gap:var(--e1)}
+    .opcao{position:relative;cursor:pointer}
+    .opcao input{position:absolute;opacity:0;inset:0;cursor:pointer}
+    .opcao span{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.2;height:100%;min-height:var(--toque);border:2px solid var(--borda);border-radius:var(--raio);pointer-events:none;transition:border-color .2s}
+    .opcao input:checked+span{border-color:var(--destaque);box-shadow:inset 0 0 0 2px var(--destaque);font-weight:600}
+    .opcao input:focus-visible+span{outline:3px solid var(--destaque);outline-offset:3px}
+    .opcao canvas{width:4rem;height:4rem}
+    .grade .opcao span{padding:.25rem .25rem .5rem}
+    .cor span{width:var(--toque);height:var(--toque);background:var(--c);border-radius:50%}
+    .cor input:checked+span{box-shadow:inset 0 0 0 4px var(--cartao)}
+    .cor input:checked+span::after{content:"✓";color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+    </style>
+    <section class="painel" aria-label="Personalizar">
+      <fieldset><legend class="sr">O que mudar</legend><div id="abas" class="abas"></div></fieldset>
+      <div id="controles"></div>
+    </section>
+
+    <style>
+    .looks{margin-top:var(--e2)}
+    .vazio{color:var(--suave)}
+    .lista{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr));gap:var(--e1)}
+    .lista li{display:grid;gap:var(--e1);animation:entra .3s forwards;opacity:0}
+    .lista li:nth-child(2){animation-delay:.05s}.lista li:nth-child(3){animation-delay:.1s}.lista li:nth-child(n+4){animation-delay:.15s}
+    .lista canvas{width:100%;aspect-ratio:1}
+    @keyframes entra{to{opacity:1}}
+    @media (prefers-reduced-motion:reduce){.lista li{opacity:1}}
+    </style>
+    <section class="painel looks" aria-labelledby="titulo-looks">
+      <h2 id="titulo-looks">Meus looks</h2>
+      <p id="vazio" class="vazio">Nenhum look guardado ainda. Monte um e toque em “Guardar look”.</p>
+      <ul id="lista" class="lista"></ul>
+    </section>
+  </div>
+</main>
+
+<style>
+.quarto-tela canvas#quarto{width:100%;aspect-ratio:5/4;border-radius:var(--raio);display:block;touch-action:manipulation}
+.quarto-tela canvas#quarto.decorando{touch-action:none;cursor:grab}
+.modos{display:grid;grid-template-columns:1fr 1fr;gap:var(--e1);margin-top:var(--e1)}
+.dica{color:var(--suave);text-align:center;margin-top:var(--e1)}
+.largo{width:100%;margin-top:var(--e1)}
+.tres{grid-template-columns:repeat(3,1fr)}
+.painel .grade canvas{object-fit:contain}
+</style>
+<main class="app quarto-tela hidden" id="tela-quarto">
+  <section class="palco" aria-label="Seu quarto">
+    <canvas id="quarto" width="320" height="256" tabindex="0" aria-label="Quarto. Use setas ou WASD para andar, ou para mover o móvel escolhido no modo Decorar."></canvas>
+    <fieldset><legend class="sr">Modo</legend>
+      <div class="modos">
+        <label class="opcao"><input type="radio" name="modo" value="brincar" checked><span>🏃 Brincar</span></label>
+        <label class="opcao"><input type="radio" name="modo" value="decorar"><span>🛋️ Decorar</span></label>
+      </div>
+    </fieldset>
+    <button type="button" id="trocar" class="largo hidden">👗 Trocar de roupa</button>
+    <button type="button" id="jogar" class="largo hidden">💻 Jogar no computador</button>
+    <p id="dica" class="dica"></p>
+  </section>
+  <section class="painel hidden" id="painel-quarto" aria-label="Decoração">
+    <fieldset><legend class="sr">O que decorar</legend><div id="abas-quarto" class="abas"></div></fieldset>
+    <div id="controles-quarto"></div>
+  </section>
+</main>
+
+<style>
+.aviso{position:fixed;left:50%;bottom:var(--e3);transform:translateX(-50%);width:max-content;max-width:calc(100% - 2rem);display:flex;gap:var(--e2);align-items:center;background:var(--texto);color:var(--fundo);padding:var(--e1) var(--e2);border-radius:var(--raio);z-index:5}
+.aviso:empty{display:none}
+</style>
+<style>
+.jogo{max-width:24rem;margin:auto;display:grid;gap:var(--e2);text-align:center}
+.placar{display:flex;justify-content:space-around;background:var(--cartao);border-radius:var(--raio);padding:var(--e1)}
+.tabuleiro{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--e1);padding:var(--e1);background:var(--borda);border-radius:var(--raio);touch-action:none;user-select:none}
+.casa{aspect-ratio:1;display:grid;place-items:center;border-radius:.5rem;background:var(--cartao);color:#2d2340;font-weight:600;font-size:clamp(1.25rem,7vw,1.75rem)}
+.casa:not([data-v="0"]){background:#ffe9a8}
+.casa[data-v="4"]{background:#ffd3b0}.casa[data-v="8"]{background:#ffb38a}.casa[data-v="16"]{background:#f7a1c0}
+.casa[data-v="32"]{background:#e9b3f0}.casa[data-v="64"]{background:#c9b4fa}.casa[data-v="128"]{background:#a9c8fa}
+.casa[data-v="256"]{background:#9fdcec}.casa[data-v="512"]{background:#a8e6c1}.casa[data-v="1024"]{background:#cde77f}.casa[data-v="2048"]{background:#ffd23f}
+.direcoes{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--e1)}
+.voltar{display:grid;place-items:center;min-height:var(--toque);color:var(--texto);font-weight:600}
+</style>
+<style>
+.pilha{display:grid;gap:var(--e2);min-width:0}
+.menu-jogos{display:grid;gap:var(--e2)}
+.menu-jogos button{min-height:5rem;font-size:1.25rem}
+.barra{display:flex;justify-content:space-between;align-items:center;gap:var(--e1)}
+.barra h2{margin:0}
+.mesa{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--e1)}
+@media (min-width:48rem){#jogo-memoria{width:min(48rem,92vw);justify-self:center}.mesa.muitas{grid-template-columns:repeat(8,1fr)}}
+.carta{aspect-ratio:3/4;padding:.25rem;display:grid;place-items:center;align-content:center;background:var(--destaque);min-width:0}
+.carta::before{content:"?";color:var(--sobre-destaque);font-size:1.75rem}
+.carta canvas,.carta span{display:none}
+.carta.aberta{background:#fff8ee;color:#2d2340;animation:vira .2s}
+@keyframes vira{from{transform:scaleX(0)}}
+.carta.aberta::before{content:none}
+.carta.aberta canvas{display:block;width:100%;aspect-ratio:1}
+.carta.aberta span{display:block;font-size:.7rem;line-height:1.1}
+.carta.achada{border-color:#2e8b57;box-shadow:0 0 0 3px #2e8b57}
+.conta{font-size:2.5rem;font-weight:600}
+.teclado{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--e1)}
+.teclado button{min-height:3.5rem;font-size:1.5rem}
+.liga{display:grid;grid-template-columns:repeat(7,1fr);background:#3d5fc4;border-radius:var(--raio);padding:.25rem}
+.liga .coluna{display:grid;gap:.25rem;padding:.25rem .125rem;border:0;background:none;border-radius:.5rem;min-width:0}
+.liga .coluna:disabled{cursor:default}
+.furo{aspect-ratio:1;border-radius:50%;background:var(--fundo);pointer-events:none}
+.furo[data-v="1"]{background:#8b5cf6}.furo[data-v="2"]{background:#f59e0b}
+.furo.venceu{box-shadow:0 0 0 3px #fff, inset 0 0 0 4px #fff}
+.respostas button{padding:var(--e1) var(--e2)}
+.respostas button:disabled{color:var(--texto);opacity:.6;cursor:default}
+.respostas button.certa,.respostas button.errada{opacity:1;border-width:4px}
+.respostas button.certa{border-color:#2e8b57}.respostas button.errada{border-color:#d94545}
+.menu-jogos{grid-template-columns:1fr 1fr}
+.xmesa{display:grid;grid-template-columns:repeat(8,1fr);border:3px solid #3a2e4d;border-radius:.5rem;overflow:hidden}
+.casax{aspect-ratio:1;padding:0;border:0;border-radius:0;min-height:0;min-width:0;display:grid;place-items:center;position:relative}
+.casax.clara{background:#f0d9b5}.casax.escura{background:#b58863}
+.casax canvas{width:92%;aspect-ratio:1;pointer-events:none}
+.casax.ultima{background:#e8d96a}
+.casax.sel{box-shadow:inset 0 0 0 4px #6d3fd1}
+.casax.xeque{background:#f08080}
+.casax.dest::after{content:"";position:absolute;width:30%;aspect-ratio:1;border-radius:50%;background:#6d3fd1aa}
+.direcoes.dois{grid-template-columns:1fr 1fr}
+@media (min-width:48rem){#jogo-xadrez{width:min(34rem,92vw);justify-self:center}}
+.ajuda{margin:auto;max-width:min(22rem,90vw);border:0;border-radius:var(--raio);padding:var(--e3);background:var(--cartao);color:var(--texto)}
+.ajuda::backdrop{background:#0008}
+.ajuda ul{padding-left:1.25rem;margin:var(--e2) 0}
+</style>
+<style>
+/* Cartas de baralho (mau-mau e pif) */
+.naipe-carta{width:3.5rem;height:5rem;min-height:0;padding:.25rem;display:grid;place-items:center;align-content:center;line-height:1;background:#fff;color:#241d31;border:2px solid #8b80a3;border-radius:.5rem}
+.naipe-carta.vermelha{color:#b3123a}
+.naipe-carta b{font-size:1.25rem}.naipe-carta span{font-size:1.5rem}.naipe-carta small{font-size:.625rem;color:#241d31;min-height:.625rem;white-space:nowrap}
+button.naipe-carta{transition:transform .15s}
+button.naipe-carta:enabled{border:3px solid var(--destaque);box-shadow:0 4px 8px #0004;transform:translateY(-8px)}
+button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
+.mao{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--e1);padding-top:var(--e1);min-height:5.5rem}
+.rivais{list-style:none;padding:0;display:flex;justify-content:center;gap:var(--e1)}
+.rivais li{display:grid;white-space:nowrap;background:var(--cartao);border:3px solid transparent;border-radius:var(--raio);padding:var(--e1)}
+.rivais li.ativo{border-color:var(--destaque)}
+.centro{display:flex;justify-content:center;align-items:center;gap:var(--e3)}
+.monte{width:6rem;height:5rem;padding:var(--e1);background:var(--destaque);color:var(--sobre-destaque)}
+.monte:disabled,#mau-avisar:disabled{opacity:.6;cursor:default}
+#mau-avisar[aria-pressed="true"]{background:var(--destaque);color:var(--sobre-destaque)}
+.historico{list-style:none;padding:0;color:var(--suave);font-size:.875rem;min-height:4rem}
+.naipes{display:grid;grid-template-columns:1fr 1fr;gap:var(--e1)}
+.cartas-ajustes .grade{grid-template-columns:repeat(4,1fr);margin:0}
+.cartas-ajustes .opcao span{padding:var(--e1) .25rem}
+.centro button.naipe-carta:disabled,#pif-mao button.naipe-carta:disabled{background:#fff}
+.jogo-pronto{display:flex;gap:.25rem;padding:var(--e1) var(--e1) .25rem;border:2px dashed #2e8b57;border-radius:var(--raio);position:relative}
+.jogo-pronto::after{content:"✓";position:absolute;top:-.75rem;right:-.5rem;width:1.5rem;height:1.5rem;display:grid;place-items:center;border-radius:50%;background:#1f6b42;color:#fff;font-size:.875rem}
+#pif-bater{background:#1f6b42;border-color:#1f6b42;color:#fff;font-size:1.25rem}
+@media (min-width:48rem){#jogo-pif,#jogo-maumau{width:min(34rem,92vw);justify-self:center}}
+</style>
+<style>
+/* Batalha naval */
+.mar{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:2px;margin-inline:-.5rem;background:#16527a;border-radius:.5rem;touch-action:manipulation}
+.mar span,.mar button{aspect-ratio:1;display:grid;place-items:center;min-width:0;min-height:0;padding:0;border:0;border-radius:.25rem;background:#9fd6f2;color:#0d3149;font:600 1.25rem Fredoka,system-ui,sans-serif}
+.mar button[aria-disabled="true"]{cursor:default;transform:none}
+.mar .navio{background:#6b7280}
+.mar .navio.sel{background:#f2c72e}
+.mar .agua{background:#d6eefb}
+.mar .acerto{background:#c62f3b;color:#fff;animation:tiro .3s}
+.mar .afundado{background:#5c1620;color:#fff}
+.mar .ultimo{box-shadow:inset 0 0 0 3px #f2c72e}
+@keyframes tiro{from{transform:scale(1.4)}}
+.mar.mini{width:60%;justify-self:center;margin:0;gap:1px;font-size:.75rem}
+.mar.mini span{font-size:.75rem;border-radius:2px}
+.frota{list-style:none;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:var(--e1);font-size:.875rem}
+.frota li{background:var(--cartao);border-radius:var(--raio);padding:0 var(--e1)}
+.frota li.fora{text-decoration:line-through;color:var(--suave)}
+@media (min-width:48rem){#jogo-naval{width:min(30rem,92vw);justify-self:center}}
+</style>
+<main class="jogo hidden" id="tela-jogos">
+  <nav id="menu-jogos" class="menu-jogos" aria-label="Escolha um jogo"></nav>
+  <div id="barra-jogo" class="barra hidden">
+    <button type="button" id="sair-jogo">← Jogos</button>
+    <h2 id="nome-jogo"></h2>
+    <button type="button" id="como-jogar" aria-label="Como jogar">❓</button>
+  </div>
+
+  <section id="jogo-memoria" class="pilha hidden">
+    <div id="mem-ajustes" class="pilha"></div>
+    <div id="mem-partida" class="pilha hidden">
+      <p id="mem-placar"></p>
+      <p id="mem-vez" role="status"></p>
+      <div id="mem-mesa" class="mesa"></div>
+      <button type="button" id="mem-outra">🔄 Outra partida</button>
+    </div>
+  </section>
+
+  <section id="jogo-tabuada" class="pilha hidden">
+    <div id="tab-ajustes" class="pilha"></div>
+    <div id="tab-pronto" class="pilha hidden"><p id="tab-quem" role="status"></p><button type="button" id="tab-ir">▶️ Estou pronto</button></div>
+    <div id="tab-conta" class="pilha hidden">
+      <p id="tab-progresso"></p><p id="tab-tempo" aria-hidden="true">⏱️ 0,0s</p>
+      <p class="conta" aria-live="polite"><span id="tab-pergunta"></span> = <output id="tab-resposta"></output></p>
+      <p id="tab-retorno" role="status"></p>
+      <div id="tab-teclado" class="teclado">
+        <button type="button" data-tecla="1">1</button>
+        <button type="button" data-tecla="2">2</button>
+        <button type="button" data-tecla="3">3</button>
+        <button type="button" data-tecla="4">4</button>
+        <button type="button" data-tecla="5">5</button>
+        <button type="button" data-tecla="6">6</button>
+        <button type="button" data-tecla="7">7</button>
+        <button type="button" data-tecla="8">8</button>
+        <button type="button" data-tecla="9">9</button>
+        <button type="button" data-tecla="apagar" aria-label="Apagar">⌫</button>
+        <button type="button" data-tecla="0">0</button>
+        <button type="button" data-tecla="ok">OK</button>
+      </div>
+    </div>
+    <div id="tab-fim" class="pilha hidden"><div id="tab-resultado" role="status"></div><button type="button" id="tab-outra">🔄 Jogar de novo</button></div>
+  </section>
+
+  <section id="jogo-linha4" class="pilha hidden">
+    <div id="liga-ajustes"></div>
+    <p id="liga-vez" role="status"></p>
+    <div id="liga-mesa" class="liga"></div>
+    <button type="button" id="liga-outra">🔄 Outra partida</button>
+  </section>
+
+  <section id="jogo-quiz" class="pilha hidden">
+    <div id="quiz-ajustes" class="pilha"></div>
+    <div id="quiz-pronto" class="pilha hidden"><p id="quiz-quem" role="status"></p><button type="button" id="quiz-ir">▶️ Estou pronto</button></div>
+    <div id="quiz-pergunta" class="pilha hidden">
+      <p id="quiz-progresso"></p>
+      <h3 id="quiz-texto"></h3>
+      <div id="quiz-opcoes" class="pilha respostas"></div>
+      <p id="quiz-retorno" role="status"></p>
+      <button type="button" id="quiz-seguir" class="hidden">Continuar →</button>
+    </div>
+    <div id="quiz-fim" class="pilha hidden"><div id="quiz-resultado" role="status"></div><button type="button" id="quiz-outra">🔄 Jogar de novo</button></div>
+  </section>
+
+  <section id="jogo-xadrez" class="pilha hidden">
+    <div id="xad-ajustes"></div>
+    <p id="xad-vez" role="status"></p>
+    <div id="xad-mesa" class="xmesa"></div>
+    <div class="direcoes dois"><button type="button" id="xad-desfazer">↩️ Desfazer</button><button type="button" id="xad-outra">🔄 Outra partida</button></div>
+  </section>
+
+  <section id="jogo-maumau" class="pilha hidden" aria-label="Mau-mau">
+    <div id="mau-ajustes" class="pilha cartas-ajustes"></div>
+    <ul id="mau-rivais" class="rivais" aria-label="Adversários"></ul>
+    <div class="centro"><button type="button" id="mau-monte" class="monte">Comprar</button><div id="mau-descarte"></div></div>
+    <p id="mau-naipe"></p>
+    <p id="mau-vez" role="status"></p>
+    <ul id="mau-historico" class="historico" aria-live="polite" aria-label="Últimas jogadas"></ul>
+    <div id="mau-passe" class="hidden"><button type="button" id="mau-pronta">👀 Ver minhas cartas</button></div>
+    <div id="mau-naipes" class="naipes hidden" role="group" aria-label="Escolha o naipe"></div>
+    <div id="mau-mao" class="mao" role="group" aria-label="Suas cartas"></div>
+    <div class="direcoes dois"><button type="button" id="mau-avisar" aria-pressed="false">📣 Mau-mau!</button><button type="button" id="mau-outra">🔄 Outra partida</button></div>
+    <button type="button" id="mau-passar" class="hidden">Passar a vez →</button>
+    <p id="mau-placar" class="vazio"></p>
+  </section>
+
+  <section id="jogo-pif" class="pilha hidden" aria-label="Pif">
+    <div id="pif-ajustes" class="pilha cartas-ajustes"></div>
+    <ul id="pif-rivais" class="rivais" aria-label="Adversários"></ul>
+    <div class="centro"><button type="button" id="pif-monte" class="monte">Comprar</button><div id="pif-lixo"></div></div>
+    <p id="pif-vez" role="status"></p>
+    <ul id="pif-historico" class="historico" aria-live="polite" aria-label="Últimas jogadas"></ul>
+    <div id="pif-passe" class="hidden"><button type="button" id="pif-pronta">👀 Ver minhas cartas</button></div>
+    <button type="button" id="pif-bater" class="hidden">🎉 Bater!</button>
+    <div id="pif-mao" class="mao" role="group" aria-label="Cartas"></div>
+    <button type="button" id="pif-outra">🔄 Outra partida</button>
+    <p id="pif-placar" class="vazio"></p>
+  </section>
+
+  <section id="jogo-naval" class="pilha hidden" aria-label="Batalha naval">
+    <div id="nav-ajustes" class="pilha cartas-ajustes"></div>
+    <p id="nav-vez" role="status"></p>
+    <div id="nav-mar" class="mar" role="group" aria-label="Mar. Use as setas para mover entre as casas."></div>
+    <ul id="nav-frota" class="frota" aria-label="Navios"></ul>
+    <div id="nav-arrumar" class="direcoes dois"><button type="button" id="nav-sortear">🎲 Sortear</button><button type="button" id="nav-pronto">✅ Pronto!</button></div>
+    <button type="button" id="nav-seguir" class="hidden"></button>
+    <p id="nav-titulo-meu" class="vazio">Meu mar</p>
+    <div id="nav-meu" class="mar mini" role="img"></div>
+    <button type="button" id="nav-outra">🔄 Outra partida</button>
+    <p id="nav-placar" class="vazio"></p>
+  </section>
+
+  <section id="jogo-2048" class="pilha hidden">
+  <div class="placar"><p>Pontos: <strong id="pontos">0</strong></p><p>Recorde: <strong id="recorde">0</strong></p></div>
+  <div id="tabuleiro" class="tabuleiro" role="img"></div>
+  <p id="fim" role="status"></p>
+  <div class="direcoes" id="direcoes">
+    <button type="button" data-dir="esq" aria-label="Esquerda">⬅️</button>
+    <button type="button" data-dir="cima" aria-label="Cima">⬆️</button>
+    <button type="button" data-dir="baixo" aria-label="Baixo">⬇️</button>
+    <button type="button" data-dir="dir" aria-label="Direita">➡️</button>
+  </div>
+  <button type="button" id="novo-jogo">🔄 Novo jogo</button>
+  </section>
+  <a class="voltar" href="#quarto">← Voltar ao quarto</a>
+</main>
+
+<dialog id="ajuda" class="ajuda" aria-labelledby="ajuda-titulo">
+  <h2 id="ajuda-titulo"></h2>
+  <ul id="ajuda-texto"></ul>
+  <form method="dialog"><button>Entendi!</button></form>
+</dialog>
+
+<style>
+.trocar-perfil{display:block;margin:0 auto var(--e2)}
+.perfis{width:min(22rem,92vw);text-align:center}
+.perfis-lista{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,1fr);gap:var(--e2);margin:var(--e2) 0}
+.perfis-lista li{display:grid;gap:var(--e1)}
+.perfil{display:grid;justify-items:center;padding:var(--e1);overflow-wrap:anywhere}
+.perfil canvas{width:5rem;height:5rem}
+.perfil[aria-current]{border-width:4px}
+.perfis form{display:grid;gap:var(--e1);margin-bottom:var(--e2);text-align:left}
+.perfis input{font:inherit;min-height:var(--toque);padding:0 var(--e2);border:2px solid var(--borda);border-radius:var(--raio);background:var(--fundo);color:var(--texto)}
+.perfis>button{width:100%;margin-top:var(--e1)}
+</style>
+<dialog id="perfis" class="ajuda perfis" aria-labelledby="perfis-titulo">
+  <h2 id="perfis-titulo">Quem vai brincar?</h2>
+  <p id="perfis-vazio">Crie o primeiro perfil. Ele fica com o que já está salvo neste aparelho.</p>
+  <ul id="perfis-lista" class="perfis-lista"></ul>
+  <form id="perfil-form" class="hidden" novalidate>
+    <label for="perfil-apelido">Apelido (não use o nome completo)</label>
+    <input id="perfil-apelido" maxlength="12" autocomplete="off" required>
+    <button>✅ Salvar</button>
+    <button type="button" id="perfil-apagar" class="hidden">🗑️ Apagar perfil</button>
+  </form>
+  <button type="button" id="perfil-novo">➕ Novo perfil</button>
+  <button type="button" id="perfil-fechar">Fechar</button>
+</dialog>
+
+<div id="aviso" class="aviso" role="status"></div>
+
+<script src="dados.js"></script>
+<script src="avatar.js"></script>
+<script src="jogos.js"></script>
+<script src="jogo2048.js"></script>
+<script src="memoria.js"></script>
+<script src="tabuada.js"></script>
+<script src="linha4.js"></script>
+<script src="perguntas.js"></script>
+<script src="quiz.js"></script>
+<script src="chess.min.js"></script>
+<script src="xadrez.js"></script>
+<script src="baralho.js"></script>
+<script src="maumau.js"></script>
+<script src="pif.js"></script>
+<script src="naval.js"></script>
+<script src="quarto.js"></script>
+<script src="perfis.js"></script>
+</body>
+</html>
