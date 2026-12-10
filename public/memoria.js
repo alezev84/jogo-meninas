@@ -149,9 +149,9 @@ function garantirCaixaOnlineMem() {
       el('input', {
         id: 'mem-codigo-input',
         type: 'text',
-        maxlength: 6,
+        maxLength: 6,
         placeholder: 'CÓDIGO',
-        'aria-label': 'Código da sala de memória',
+        ariaLabel: 'Código da sala de memória',
         style: 'text-transform:uppercase;text-align:center;font:600 1rem Fredoka,system-ui,sans-serif;min-height:var(--toque);border:2px solid var(--borda);border-radius:var(--raio);background:var(--cartao);color:var(--texto)',
       }),
       el('button', { type: 'button', id: 'mem-entrar-sala', textContent: '🔗 Entrar' }),
@@ -183,12 +183,15 @@ function atualizarCaixaOnlineMem() {
 }
 
 function montarAjustesMemoria() {
-  const escolha = (titulo, nome, itens, idGrupo) => grupo(
-    titulo,
-    'grade',
-    itens.map(([v, r]) => radio(nome, v, ajustesMemoria[nome] === v, el('span', { textContent: r }))),
-    idGrupo ? { id: idGrupo } : undefined
-  );
+  const escolha = (titulo, nome, itens, idGrupo) => {
+    const campo = grupo(
+      titulo,
+      'grade',
+      itens.map(([v, r]) => radio(nome, v, ajustesMemoria[nome] === v, el('span', { textContent: r }))),
+    );
+    if (idGrupo) campo.id = idGrupo;
+    return campo;
+  };
 
   $('mem-ajustes').replaceChildren(
     escolha('Cartas', 'cartas', [['8','8'],['16','16'],['32','32']]),
@@ -214,6 +217,7 @@ function montarMesaCartas(cartas) {
     return carta;
   }));
   $('mem-mesa').classList.toggle('muitas', cartas.length === 32);
+  $('mem-mesa').dataset.baralho = cartas.join('|');
 }
 
 function sortearCartasMemoria(tema, qtdCartas) {
@@ -313,7 +317,8 @@ function desenharMemoria() {
   const e = memoria;
   if (!e || !Array.isArray(e.cartas) || !e.cartas.length) return;
 
-  if (!$('mem-mesa').children.length || $('mem-mesa').children.length !== e.cartas.length) {
+  // Compara o baralho (não só a quantidade): rodada nova precisa de figuras novas.
+  if (!$('mem-mesa').children.length || $('mem-mesa').dataset.baralho !== e.cartas.join('|')) {
     montarMesaCartas(e.cartas);
   }
 
@@ -390,6 +395,8 @@ function agendarDesvirarSePreciso() {
   clearTimeout(esperaMemoria);
   if (!memoria || memoria.viradas?.length !== 2) return;
 
+  // Online: quem jogou desvira; o anfitrião só age se essa pessoa não responder.
+  const reserva = ehOnlineMem() && jogadorDaVezOnline() !== onlineMem.jogador;
   esperaMemoria = setTimeout(() => {
     if (!memoria || memoria.viradas?.length !== 2) return;
     if (!ehOnlineMem()) {
@@ -397,7 +404,6 @@ function agendarDesvirarSePreciso() {
       desenharMemoria();
       return;
     }
-    // Apenas quem realizou a jogada (ou o anfitrião) publica o desvirar sincronizado
     const quemJoga = jogadorDaVezOnline();
     if (quemJoga === onlineMem.jogador || souAnfitriaoMem()) {
       const proximo = desvirarEstado({
@@ -406,7 +412,7 @@ function agendarDesvirarSePreciso() {
       });
       publicarEstadoOnlineMem({ ...proximo, iniciada: true }, 'desvirar');
     }
-  }, 1200);
+  }, reserva ? 3500 : 1200);
 }
 
 async function entrarSalaMemoria(codigo) {
