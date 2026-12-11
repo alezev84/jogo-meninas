@@ -88,9 +88,40 @@ function jogadaXadrez(jogo, nivel) {
 }
 
 /* ---------- Tela ---------- */
-const ajustesXadrez = { xadModo: 'facil' };
+const ajustesXadrez = { xadModo: 'facil', xadTempo: '0' };
+const TEMPOS_X = [['0', 'Sem relógio'], ['3', '3 min'], ['5', '5 min'], ['10', '10 min']];
 let minhaCor = 'w', jogoXadrez = null, escolhidaX = null, destinosX = [], pensando = false, esperaX = null;
 const LETRAS = 'abcdefgh';
+
+/* ---------- Relógio (2 no mesmo aparelho e online) ---------- */
+// resta = ms de cada cor no instante "desde"; correndo = cor cujo tempo está passando (ou null)
+let relogioX = null, tiqueX = null;
+const restaX = c => Math.max(0, relogioX.resta[c] - (relogioX.correndo === c ? performance.now() - relogioX.desde : 0));
+const tempoEsgotadoX = () => relogioX && ['w', 'b'].find(c => restaX(c) <= 0);
+
+function mostrarRelogioX() {
+  const caixa = $('xad-relogio');
+  caixa.classList.toggle('hidden', !relogioX);
+  if (!relogioX) return;
+  [...caixa.children].forEach(n => {
+    const c = n.dataset.cor, s = Math.ceil(restaX(c) / 1000);
+    n.textContent = `${c === 'w' ? '⚪' : '⚫'} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    n.classList.toggle('correndo', relogioX.correndo === c);
+  });
+}
+
+function ligarRelogioX(resta, correndo) {
+  clearInterval(tiqueX);
+  relogioX = resta ? { resta: { ...resta }, correndo, desde: performance.now() } : null;
+  mostrarRelogioX();
+  if (!relogioX || !correndo) return;
+  tiqueX = setInterval(() => {
+    mostrarRelogioX();
+    if (restaX(correndo) > 0) return;
+    clearInterval(tiqueX);
+    if (ajustesXadrez.xadModo === 'dois') { escolhidaX = null; destinosX = []; desenharXadrez(); }
+  }, 250);
+}
 
 function montarTabuleiroX() {
   const casas = [];
@@ -117,8 +148,12 @@ function desenharXadrez() {
     b.classList.toggle('ultima', Boolean(ultima) && (sq === ultima.from || sq === ultima.to));
     b.ariaLabel = `${sq}: ${p ? `${NOMES_PECA[p.type]} ${p.color === 'w' ? 'branco' : 'preto'}` : 'vazia'}${destinosX.includes(sq) ? ', jogada possível' : ''}`;
   });
-  const quem = c => `${c === 'w' ? '⚪' : '⚫'} ${ajustesXadrez.xadModo === 'dois' ? (c === 'w' ? 'Brancas' : 'Pretas') : (c === minhaCor ? 'Você' : 'Computador')}`;
-  $('xad-vez').textContent = j.isCheckmate() ? `Xeque-mate! ${quem(j.turn() === 'w' ? 'b' : 'w')} venceu! 🏆`
+  const modo = ajustesXadrez.xadModo;
+  const quem = c => `${c === 'w' ? '⚪' : '⚫'} ${modo === 'dois' ? (c === 'w' ? 'Brancas' : 'Pretas') : modo === 'online' ? XadrezOnline.nomeDaCor(c) : (c === minhaCor ? 'Você' : 'Computador')}`;
+  const semTempo = modo === 'dois' && tempoEsgotadoX();
+  $('xad-vez').textContent = semTempo ? `⏰ Tempo! ${quem(semTempo === 'w' ? 'b' : 'w')} venceu! 🏆`
+    : modo === 'online' && XadrezOnline.porTempo() ? `⏰ Tempo! ${quem(XadrezOnline.porTempo())} venceu! 🏆`
+    : j.isCheckmate() ? `Xeque-mate! ${quem(j.turn() === 'w' ? 'b' : 'w')} venceu! 🏆`
     : fim ? 'Empate! 🤝' : `Vez: ${quem(j.turn())}${j.inCheck() ? ' — XEQUE!' : ''}`;
 }
 
@@ -126,8 +161,10 @@ function novoXadrez() {
   clearTimeout(esperaX);
   if (ajustesXadrez.xadModo === 'dois') minhaCor = 'w';
   jogoXadrez = new ChessJogo(); escolhidaX = null; destinosX = []; pensando = false;
+  const ms = ajustesXadrez.xadModo === 'dois' ? Number(ajustesXadrez.xadTempo) * 60000 : 0;
+  ligarRelogioX(ms ? { w: ms, b: ms } : null, null); // começa a contar no primeiro lance
   montarTabuleiroX(); desenharXadrez();
-  if (ajustesXadrez.xadModo !== 'dois' && minhaCor === 'b') vezDoComputador(); // as brancas (computador) abrem
+  if (!['dois', 'online'].includes(ajustesXadrez.xadModo) && minhaCor === 'b') vezDoComputador(); // as brancas (computador) abrem
 }
 
 function vezDoComputador() {
@@ -144,13 +181,23 @@ function vezDoComputador() {
 $('xad-mesa').addEventListener('click', e => {
   const sq = e.target.closest('button')?.dataset.sq;
   if (!sq || pensando || jogoXadrez.isGameOver()) return;
-  const dois = ajustesXadrez.xadModo === 'dois';
+  const dois = ajustesXadrez.xadModo === 'dois', online = ajustesXadrez.xadModo === 'online';
   if (!dois && jogoXadrez.turn() !== minhaCor) return;
+  if (dois && tempoEsgotadoX()) return;
+  if (online && !XadrezOnline.possoJogar()) return;
   if (destinosX.includes(sq)) {
     // peão que chega ao fim vira rainha (automático)
     jogoXadrez.move({ from: escolhidaX, to: sq, promotion: 'q' });
-    escolhidaX = null; destinosX = []; desenharXadrez();
-    if (!dois) vezDoComputador();
+    const de = escolhidaX;
+    escolhidaX = null; destinosX = [];
+    if (dois && relogioX) {
+      const mexeu = jogoXadrez.turn() === 'w' ? 'b' : 'w';
+      const resta = { w: restaX('w'), b: restaX('b') };
+      ligarRelogioX(resta, jogoXadrez.isGameOver() ? null : mexeu === 'w' ? 'b' : 'w');
+    }
+    desenharXadrez();
+    if (online) XadrezOnline.enviar(de, sq);
+    else if (!dois) vezDoComputador();
     return;
   }
   const p = jogoXadrez.get(sq);
@@ -158,13 +205,35 @@ $('xad-mesa').addEventListener('click', e => {
   else { escolhidaX = null; destinosX = []; }
   desenharXadrez();
 });
-$('xad-ajustes').addEventListener('change', () => { minhaCor = 'w'; novoXadrez(); });
+function montarAjustesX() {
+  $('xad-ajustes').replaceChildren(
+    escolha(ajustesXadrez, 'Jogar contra', 'xadModo', [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil'], ['dois', 'Amiga'], ['online', 'Online']]),
+    ...(ajustesXadrez.xadModo === 'dois' ? [escolha(ajustesXadrez, 'Tempo de cada uma', 'xadTempo', TEMPOS_X)] : []),
+  );
+}
+function aplicarModoX() {
+  const online = ajustesXadrez.xadModo === 'online';
+  $('xad-botoes').classList.toggle('hidden', online);
+  $('xad-vez').classList.toggle('hidden', online);
+  $('xad-mesa').classList.toggle('hidden', online);
+  XadrezOnline.fechar();
+  minhaCor = 'w'; novoXadrez();
+  if (online) XadrezOnline.abrir();
+}
+$('xad-ajustes').addEventListener('change', e => {
+  const nome = e.target.name;
+  montarAjustesX();
+  document.querySelector(`#xad-ajustes input[name="${nome}"]:checked`)?.focus({ preventScroll: true });
+  aplicarModoX();
+});
 // cada nova partida troca de lado e vira o tabuleiro
 $('xad-outra').addEventListener('click', () => { if (ajustesXadrez.xadModo !== 'dois') minhaCor = minhaCor === 'w' ? 'b' : 'w'; novoXadrez(); });
 $('xad-desfazer').addEventListener('click', () => {
   if (pensando || !jogoXadrez.history().length) return;
+  if (tempoEsgotadoX()) return;
   jogoXadrez.undo();
   const contraPc = ajustesXadrez.xadModo !== 'dois';
+  if (!contraPc && relogioX) ligarRelogioX({ w: restaX('w'), b: restaX('b') }, jogoXadrez.turn());
   if (contraPc && jogoXadrez.turn() !== minhaCor && jogoXadrez.history().length) jogoXadrez.undo(); // desfaz a jogada do computador também
   escolhidaX = null; destinosX = []; desenharXadrez();
   if (contraPc && jogoXadrez.turn() !== minhaCor) vezDoComputador();
@@ -172,10 +241,7 @@ $('xad-desfazer').addEventListener('click', () => {
 
 JOGOS.xadrez = {
   nome: 'Xadrez', icone: '♟️',
-  ajuda: ['Toque numa peça sua: as casas onde ela pode ir ficam marcadas. Toque numa delas para mover.', 'Peão: anda 1 casa para frente (2 na primeira vez) e captura na diagonal. Se chegar ao outro lado, vira rainha.', 'Torre: em linha reta. Bispo: na diagonal. Rainha: nas duas. Rei: 1 casa em qualquer direção.', 'Cavalo: pula em “L” e passa por cima das outras peças.', 'Xeque é quando o rei está ameaçado. Xeque-mate é quando ele não tem como escapar: fim de jogo!', 'O botão Desfazer volta a última jogada.'],
-  iniciar() {
-    $('xad-ajustes').replaceChildren(escolha(ajustesXadrez, 'Jogar contra', 'xadModo', [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil'], ['dois', 'Amiga']]));
-    minhaCor = 'w'; novoXadrez();
-  },
-  parar() { clearTimeout(esperaX); pensando = false; },
+  ajuda: ['Toque numa peça sua: as casas onde ela pode ir ficam marcadas. Toque numa delas para mover.', 'Peão: anda 1 casa para frente (2 na primeira vez) e captura na diagonal. Se chegar ao outro lado, vira rainha.', 'Torre: em linha reta. Bispo: na diagonal. Rainha: nas duas. Rei: 1 casa em qualquer direção.', 'Cavalo: pula em “L” e passa por cima das outras peças.', 'Xeque é quando o rei está ameaçado. Xeque-mate é quando ele não tem como escapar: fim de jogo!', 'O botão Desfazer volta a última jogada.', 'Com relógio, quem ficar sem tempo perde. Online: crie uma sala e passe o código.'],
+  iniciar() { montarAjustesX(); aplicarModoX(); },
+  parar() { clearTimeout(esperaX); clearInterval(tiqueX); pensando = false; XadrezOnline.fechar(); },
 };
