@@ -377,6 +377,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 
   <section id="jogo-arremesso" class="pilha hidden" aria-label="Duelo de arremesso">
     <details class="arr-opcoes"><summary id="arr-resumo">⚙️ Ajustes</summary><div id="arr-ajustes" class="pilha"></div></details>
+    <div id="arr-online" class="pilha corrida hidden"></div>
     <ul id="arr-placar" class="corrida-lista"></ul>
     <p id="arr-vez" role="status"></p>
     <div class="arr-palco">
@@ -442,6 +443,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 .arr-tela{user-select:none}
 .arr-palco{position:relative}
 #arr-dica{position:absolute;inset:auto var(--e1) .25rem;width:fit-content;max-width:calc(100% - 1rem);margin:0 auto;padding:0 var(--e1);text-align:center;font-size:.75rem;line-height:1.5;background:var(--cartao);border-radius:var(--raio);pointer-events:none}
+#jogo-arremesso.arr-lobby>:not(.arr-opcoes,#arr-online){display:none}
 .arr-opcoes{background:var(--cartao);border-radius:var(--raio);padding:0 var(--e2)}
 .arr-opcoes summary{min-height:var(--toque);line-height:var(--toque);cursor:pointer;font-weight:600}
 .arr-opcoes[open]{padding-bottom:var(--e2)}
@@ -504,7 +506,9 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 <script src="maumau.js"></script>
 <script src="pif.js"></script>
 <script src="naval.js"></script>
+<script src="regras-arremesso.js"></script>
 <script src="arremesso.js"></script>
+<script src="arremesso-online.js"></script>
 <script src="quarto.js"></script>
 <script src="perfis.js"></script>
 </body>
