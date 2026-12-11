@@ -1,4 +1,8 @@
 'use strict';
+import '../public/regras-cartas.js'; // as mesmas regras usadas no aparelho
+
+const R = globalThis.RegrasCartas;
+const JOGOS_CARTAS = ['maumau', 'pif'];
 
 const COLS = 7;
 const LINS = 6;
@@ -79,8 +83,8 @@ export class SalaDO {
   }
 
   salvar() {
-    const { configurado, jogo, maxJogadores, estado } = this;
-    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado });
+    const { configurado, jogo, maxJogadores, estado, segredo } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo });
   }
 
   aplicarConfigSePreciso(params) {
@@ -128,7 +132,8 @@ export class SalaDO {
     const raw = JSON.stringify(payload);
     for (const ws of this.socketsAtivos()) {
       try {
-        ws.send(raw);
+        // nas cartas, cada aparelho recebe só a própria mão
+        ws.send(this.segredo ? JSON.stringify({ ...payload, visao: this.visaoCartas(this.jogadorDoSocket(ws)) }) : raw);
       } catch {
         // ignora socket já fechado
       }
@@ -404,6 +409,74 @@ export class SalaDO {
     this.broadcast(this.payloadSala());
   }
 
+  /* ---------- Cartas (mau-mau e pif): o baralho e as mãos ficam em "segredo", que nunca é enviado inteiro ---------- */
+  visaoCartas(assento) {
+    const s = this.segredo, j = s.jogo, eu = s.assentos.indexOf(assento);
+    const mao = j.maos[eu] ?? [];
+    const comum = { eu, mao, qtd: j.maos.map(m => m.length), nomes: s.nomes, assentos: s.assentos,
+      vez: j.vez, vencedor: j.vencedor, monteQtd: j.monte.length, n: s.n, historico: s.historico };
+    return this.jogo === 'maumau'
+      ? { ...comum, topo: j.mesa.at(-1), mesaQtd: j.mesa.length, naipe: j.naipe, acumulado: j.acumulado, comprouI: mao.indexOf(j.comprou) }
+      : { ...comum, topoLixo: j.lixo.at(-1) ?? null, fase: j.fase, doLixoI: mao.indexOf(j.doLixo),
+          maoVencedora: j.vencedor === null ? null : j.maos[j.vencedor] };
+  }
+
+  // Devolve [novoEstado, frase] ou null se a jogada não for permitida
+  jogadaMau(e, msg, nome) {
+    const carta = e.maos[e.vez][msg.i];
+    let novo = null, jogada = null;
+    if (msg.acao === 'jogar' && carta) {
+      jogada = { carta, avisou: msg.avisou === true, naipe: Object.hasOwn(R.NAIPES, msg.naipe) ? msg.naipe : undefined };
+      novo = R.jogarCarta(e, carta, jogada);
+    } else if (msg.acao === 'comprar') novo = R.comprar(e);
+    else if (msg.acao === 'passar' && e.comprou) novo = R.passarVez(e);
+    return novo && [novo, R.fraseMau(e, novo, jogada, nome)];
+  }
+
+  jogadaPif(e, msg, nome) {
+    if (msg.acao === 'comprar' && ['monte', 'lixo'].includes(msg.origem)) {
+      const topo = e.lixo.at(-1), novo = R.comprarPif(e, msg.origem);
+      return novo && [novo, msg.origem === 'lixo' ? `${nome(e.vez)} pegou ${R.nomeCarta(topo)} do lixo.` : `${nome(e.vez)} comprou do monte.`];
+    }
+    const carta = e.maos[e.vez][msg.i];
+    if (msg.acao !== 'descartar' || !carta) return null;
+    const novo = R.descartarPif(e, carta);
+    return novo && [novo, `${nome(e.vez)} descartou ${R.nomeCarta(carta)}.`];
+  }
+
+  async tratarMensagemCartas(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
+
+    if (msg?.tipo === 'cartas_iniciar') {
+      const conectados = this.jogadoresConectados();
+      if (quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      if (conectados.length < 2) return erro('Espere a outra pessoa entrar na sala.');
+      const rodada = (this.estado.rodada || 0) + 1, total = conectados.length;
+      const baralho = this.jogo === 'pif' ? Array.from({ length: R.REGRAS_PIF.baralhos }, R.criarBaralho).flat() : R.criarBaralho();
+      const criar = this.jogo === 'pif' ? R.novoEstadoPif : R.novoEstadoMau;
+      this.segredo = {
+        jogo: { ...criar(total, R.misturarCartas(baralho)), vez: (rodada - 1) % total }, // cada partida começa um diferente
+        assentos: conectados.map(j => j.jogador), nomes: conectados.map(j => j.nome), n: 0,
+        historico: ['Cartas distribuídas. Boa sorte!'],
+      };
+      this.estado = { jogo: this.jogo, fase: 'jogando', rodada };
+    } else if (msg?.tipo === 'cartas_jogada') {
+      const s = this.segredo;
+      // rodada e n impedem que um toque repetido vire duas jogadas
+      if (!s || msg.rodada !== this.estado.rodada || msg.n !== s.n || s.jogo.vencedor !== null) return;
+      if (s.assentos[s.jogo.vez] !== quem) return erro('Não é a sua vez.');
+      const nome = i => s.nomes[i];
+      const resultado = this.jogo === 'pif' ? this.jogadaPif(s.jogo, msg, nome) : this.jogadaMau(s.jogo, msg, nome);
+      if (!resultado) return erro('Essa jogada não vale.');
+      const [novo, frase] = resultado;
+      Object.assign(s, { jogo: novo, n: s.n + 1, historico: [...s.historico, frase].slice(-3) });
+    } else return;
+
+    await this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -414,6 +487,8 @@ export class SalaDO {
     }
 
     const quem = this.jogadorDoSocket(ws);
+
+    if (JOGOS_CARTAS.includes(this.jogo)) return this.tratarMensagemCartas(ws, quem, msg);
 
     if (this.jogo === 'xadrez') return this.tratarMensagemXadrez(ws, quem, msg);
 
