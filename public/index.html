@@ -176,6 +176,9 @@ canvas{image-rendering:pixelated}
 .corrida button:disabled{opacity:.6;cursor:default}
 .corrida .respostas button:disabled:not(.certa,.errada){opacity:.6}
 #jogo-xadrez:has(>#xad-mesa:not(.hidden))>#xad-online{order:1}
+/* Cartas online: antes da partida só aparecem as opções e a sala */
+.sem-mesa>:not([id$=-ajustes],.corrida){display:none!important}
+#jogo-maumau:not(.sem-mesa)>.corrida,#jogo-pif:not(.sem-mesa)>.corrida{order:1}
 /* Relógio do xadrez */
 .relogio{display:flex;justify-content:space-between;gap:var(--e2);font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}
 .relogio span{padding:var(--e1) var(--e2);border:2px solid var(--borda);border-radius:var(--raio);background:var(--cartao)}
@@ -186,6 +189,7 @@ canvas{image-rendering:pixelated}
 @media (max-width:47.999rem),(max-height:45rem){
   body:has(#tela-jogos:not(.hidden) #jogo-memoria:not(.hidden) #mem-partida:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
   body:has(#tela-jogos:not(.hidden) #jogo-xadrez:not(.hidden) #xad-online:not(.hidden)~#xad-mesa:not(.hidden)) :is(h1,.trocar-perfil,.nav,#xad-ajustes){display:none}
+  body:has(#tela-jogos:not(.hidden) :is(#jogo-maumau,#jogo-pif):not(.hidden,.sem-mesa)>.corrida) :is(h1,.trocar-perfil,.nav,#mau-ajustes,#pif-ajustes){display:none}
   body:has(#tela-jogos:not(.hidden) section:not(.hidden)>.corrida :is(.respostas,.teclado)) :is(h1,.trocar-perfil,.nav){display:none}
 }
 .carta{aspect-ratio:3/4;padding:.25rem;display:grid;place-items:center;align-content:center;background:var(--destaque);min-width:0}
@@ -456,7 +460,9 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 <script src="chess.min.js"></script>
 <script src="xadrez.js"></script>
 <script src="xadrez-online.js"></script>
+<script src="regras-cartas.js"></script>
 <script src="baralho.js"></script>
+<script src="cartas-online.js"></script>
 <script src="maumau.js"></script>
 <script src="pif.js"></script>
 <script src="naval.js"></script>
