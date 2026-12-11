@@ -2,88 +2,6 @@
 /* Duelo de arremesso: 4 itens, vento e 3 cenários; contra robô ou amiga.
    FÍSICA em funções puras com passo fixo: o mesmo ângulo e força dão sempre o mesmo voo (base para o online). */
 
-/* ---------- 1. Regras (mude aqui os números do jogo) ---------- */
-const ARR = {
-  alto: 270, chao: 230,          // tamanho do mundo (a largura muda a cada round)
-  gravidade: 300,
-  vento: 4, ventoMax: 10,        // aceleração por ponto de vento
-  passo: 1 / 60,
-  margem: 80, distMin: 460, distMax: 700,
-  porMetro: 20,
-  roundsParaVencer: 2,
-};
-// impulso: quanto vai longe · vento: quanto o vento empurra · raio/respingo: acerto por perto · usos: por round
-const ARR_ITENS = {
-  ovo:     { nome: 'Ovo',     icone: '🥚', impulso: 5.5,  vento: 1,   cabeca: 45, corpo: 30, respingo: 12, raio: 40, usos: Infinity, cor: '#ffc21a' },
-  laranja: { nome: 'Laranja', icone: '🍊', impulso: 5.4,  vento: .5,  cabeca: 40, corpo: 32, respingo: 12, raio: 40, usos: Infinity, cor: '#ff8a1f' },
-  torta:   { nome: 'Torta',   icone: '🥧', impulso: 5.15, vento: .4,  cabeca: 52, corpo: 40, respingo: 22, raio: 70, usos: 3,        cor: '#c4557a' },
-  bolo:    { nome: 'Bolo',    icone: '🎂', impulso: 5,    vento: .25, cabeca: 65, corpo: 48, respingo: 20, raio: 55, usos: 2,        cor: '#8d4a2f' },
-};
-const arrSorteio = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
-const arrLimite = (v, min, max) => Math.min(max, Math.max(min, v));
-
-// Cada cenário só descreve o mundo: altura dos pés (ys), blocos sólidos e, se houver, um morro
-const ARR_CENARIOS = {
-  quintal: { nome: 'Quintal', ceu: '#bfe3fa', montar: ([a, b]) => {
-    const alt = arrSorteio(40, 85);
-    return { ys: [ARR.chao, ARR.chao], blocos: [{ tipo: 'cerca', x: (a + b) / 2 - 7, y: ARR.chao - alt, l: 14, a: alt }] };
-  } },
-  parque: { nome: 'Parque', ceu: '#cdeccb', montar: ([a, b]) => ({
-    ys: [ARR.chao, ARR.chao], blocos: [],
-    morro: { x: (a + b) / 2, meia: arrSorteio(90, 140), alt: arrSorteio(55, 95) },
-  }) },
-  telhados: { nome: 'Telhados', ceu: '#ffd9b8', montar: xs => {
-    const ys = xs.map(() => ARR.chao - arrSorteio(35, 80));
-    return { ys, blocos: xs.map((x, i) => ({ tipo: 'predio', x: x - 48, y: ys[i], l: 96, a: ARR.chao - ys[i] })) };
-  } },
-};
-
-function arrNovoMundo(cenario) {
-  const dist = arrSorteio(ARR.distMin, ARR.distMax);
-  const xs = [ARR.margem, ARR.margem + dist];
-  return { cenario, largura: dist + ARR.margem * 2, xs, ...ARR_CENARIOS[cenario].montar(xs) };
-}
-
-// Altura do chão em x (o morro é uma curva suave)
-function arrSolo(mundo, x) {
-  const m = mundo.morro;
-  if (!m || Math.abs(x - m.x) >= m.meia) return ARR.chao;
-  return ARR.chao - m.alt * (1 - ((x - m.x) / m.meia) ** 2);
-}
-
-// tiro = { quem, item, angulo, forca, vento }
-function arrLancamento(mundo, { quem, item, angulo, forca }) {
-  const lado = quem === 0 ? 1 : -1, rad = angulo * Math.PI / 180, v = forca * ARR_ITENS[item].impulso;
-  return { x: mundo.xs[quem] + lado * 18, y: mundo.ys[quem] - 46, vx: Math.cos(rad) * v * lado, vy: -Math.sin(rad) * v };
-}
-
-// Avança um passo. Devolve { ovo, bateu }, onde bateu = null | 'cabeca' | 'corpo' | 'obstaculo' | 'chao' | 'fora'
-function arrPasso(mundo, tiro, ovo) {
-  const empurrao = tiro.vento * ARR.vento * ARR_ITENS[tiro.item].vento;
-  const n = { x: ovo.x + ovo.vx * ARR.passo, y: ovo.y + ovo.vy * ARR.passo, vx: ovo.vx + empurrao * ARR.passo, vy: ovo.vy + ARR.gravidade * ARR.passo };
-  const alvo = 1 - tiro.quem, ax = mundo.xs[alvo], ay = mundo.ys[alvo];
-  let bateu = null;
-  if (Math.abs(n.x - ax) <= 16 && n.y >= ay - 58 && n.y <= ay) bateu = n.y < ay - 30 ? 'cabeca' : 'corpo';
-  else if (mundo.blocos.some(b => n.x >= b.x && n.x <= b.x + b.l && n.y >= b.y)) bateu = 'obstaculo';
-  else if (n.y >= arrSolo(mundo, n.x)) bateu = 'chao';
-  else if (n.x < -100 || n.x > mundo.largura + 100) bateu = 'fora';
-  return { ovo: n, bateu };
-}
-
-// Voo inteiro de uma vez (usado pelo robô)
-function arrSimular(mundo, tiro) {
-  let ovo = arrLancamento(mundo, tiro), bateu = null;
-  for (let i = 0; i < 1200 && !bateu; i++) ({ ovo, bateu } = arrPasso(mundo, tiro, ovo));
-  return { ovo, bateu };
-}
-
-function arrDano(mundo, tiro, ovo, bateu) {
-  const item = ARR_ITENS[tiro.item], alvo = 1 - tiro.quem;
-  if (bateu === 'cabeca' || bateu === 'corpo') return item[bateu];
-  const perto = Math.abs(ovo.x - mundo.xs[alvo]) <= item.raio && Math.abs(ovo.y - mundo.ys[alvo]) <= 20;
-  return bateu !== 'fora' && perto ? item.respingo : 0;
-}
-
 /* ---------- 2. Robô: acha a melhor força e depois "treme a mão"; melhora a cada arremesso ---------- */
 function arrMiraDoRobo(mundo, quem, nivel, tentativas, item, vento) {
   const alvo = mundo.xs[1 - quem];
@@ -107,9 +25,9 @@ let arr = null;          // partida atual
 let arrQuadro = 0, arrEspera = null, arrArrasto = null;
 const arrSemMovimento = matchMedia('(prefers-reduced-motion: reduce)');
 
-const arrRobo = () => ajustesArr.arrModo !== 'amiga';
-const arrNome = i => arrRobo() ? (i ? 'Robô' : 'Você') : `Jogadora ${i + 1}`;
-const arrHumano = () => !arrRobo() || arr.vez === 0;
+const arrRobo = () => ['facil', 'esperto'].includes(ajustesArr.arrModo);
+const arrNome = i => arr?.online ? ArremessoOnline.nome(i) : arrRobo() ? (i ? 'Robô' : 'Você') : `Jogadora ${i + 1}`;
+const arrHumano = () => arr.online ? arr.vez === arr.eu : !arrRobo() || arr.vez === 0;
 const arrMetros = () => Math.round((arr.mundo.xs[1] - arr.mundo.xs[0]) / ARR.porMetro);
 
 // Desenha o avatar uma vez; a 2ª jogadora usa o avatar de outro perfil, se existir
@@ -126,6 +44,8 @@ function arrBonecos() {
 
 function arrNovaPartida() {
   arrParar();
+  ArremessoOnline.fechar();
+  if (ajustesArr.arrModo === 'online') return ArremessoOnline.abrir();
   const nomes = Object.keys(ARR_CENARIOS);
   arr = { rounds: [0, 0], vez: 0, bonecos: arrBonecos(), primeiro: arrSorteio(0, nomes.length - 1) };
   arrNovoRound(0);
@@ -142,7 +62,7 @@ function arrNovoRound(comeca) {
 }
 
 function arrNovoTurno(prefixo = '') {
-  const vento = arrSorteio(-ARR.ventoMax, ARR.ventoMax);
+  const vento = arrSorteio(0, 7) ? (Math.random() < .5 ? -1 : 1) * arrSorteio(3, ARR.ventoMax) : 0;   // quase sempre com vento sentido
   Object.assign(arr, { fase: 'mirando', ovo: null, espiando: false, vento });
   if (!arr.estoque[arr.vez][arr.item[arr.vez]]) arr.item[arr.vez] = 'ovo';
   $('arr-vez').textContent = `${prefixo}Vez: ${arrNome(arr.vez)}. ${arrTextoVento()}`;
@@ -164,6 +84,7 @@ function arrNovoTurno(prefixo = '') {
 
 function arrLancar() {
   if (!arr || arr.fase !== 'mirando') return;
+  if (arr.online) return ArremessoOnline.lancar();
   clearTimeout(arrEspera);
   arr.tiro = arrTiroAtual();
   arr.estoque[arr.vez][arr.tiro.item]--;
@@ -176,6 +97,7 @@ function arrLancar() {
 }
 
 function arrImpacto(bateu) {
+  if (arr.online) return ArremessoOnline.impacto();
   const quem = arr.vez, alvo = 1 - quem, dano = arrDano(arr.mundo, arr.tiro, arr.ovo, bateu), { cor } = ARR_ITENS[arr.tiro.item];
   if (bateu !== 'fora') arr.manchas.push({ x: arr.ovo.x, y: arr.ovo.y, cor });
   if (dano) while (arr.pintas[alvo].length < Math.ceil(Math.min(100, arr.sujeira[alvo] + dano) / 17)) arr.pintas[alvo].push(cor);
@@ -402,10 +324,19 @@ $('arr-itens').addEventListener('click', e => {
 for (const id of ['arr-angulo', 'arr-forca']) $(id).addEventListener('input', () => { arrMostrarMira(); arrAnimar(); });
 $('arr-lancar').addEventListener('click', arrLancar);
 $('arr-espiar').addEventListener('click', () => { arr.espiando = !arr.espiando; $('arr-espiar').setAttribute('aria-pressed', String(arr.espiando)); arrAnimar(); });
-$('arr-outra').addEventListener('click', arrNovaPartida);
-$('arr-ajustes').addEventListener('change', () => { arrResumo(); arrNovaPartida(); });
+$('arr-outra').addEventListener('click', () => {
+  if (ajustesArr.arrModo !== 'online') return arrNovaPartida();
+  if (arr?.fase === 'fim') ArremessoOnline.recomecar();
+  else avisar('Termine a partida ou saia com “← Jogos”.');
+});
+$('arr-ajustes').addEventListener('change', e => {
+  arrResumo();
+  // no online, trocar só o cenário não derruba a sala
+  if (ajustesArr.arrModo === 'online' && e.target.name === 'arrCenario' && ArremessoOnline.aberta()) return;
+  arrNovaPartida();
+});
 function arrResumo() {
-  const modo = { facil: 'Robô fácil', esperto: 'Robô esperto', amiga: 'Amiga' }[ajustesArr.arrModo];
+  const modo = ajustesArr.arrModo === 'online' ? ArremessoOnline.rotulo() : { facil: 'Robô fácil', esperto: 'Robô esperto', amiga: 'Amiga' }[ajustesArr.arrModo];
   $('arr-resumo').textContent = `⚙️ ${modo} · ${ARR_CENARIOS[ajustesArr.arrCenario]?.nome ?? 'Cenário surpresa'}`;
 }
 window.addEventListener('resize', () => { if (jogoAberto === 'arremesso') arrAnimar(); });
@@ -423,18 +354,19 @@ JOGOS.arremesso = {
   ajuda: [
     'Arraste para trás (dedo ou mouse), como um estilingue, e solte. Ou escolha ângulo e força e toque em “Lançar”.',
     'Acerte o outro lado. Na cabeça suja mais!',
-    '🥚 Ovo: o vento leva muito. 🍊 Laranja: o vento leva menos. 🥧 Torta (3): respinga longe. 🎂 Bolo (2): suja mais.',
+    '🥚 Ovo e 🍊 Laranja: sujam pouco e quase não sofrem com o vento. 🥧 Torta (3): suja médio. 🎂 Bolo (2): suja muito, mas o vento leva longe.',
     'Olhe o vento 💨 antes de jogar: ele muda a cada vez.',
+    'Online: uma cria a sala e passa o código; a outra entra com ele. Quem criou escolhe o cenário (em ⚙️) e começa.',
     'Quem ficar 100% sujo perde o round. Vence quem ganhar 2 rounds.',
     '“Ver adversário” leva a câmera até o outro lado.',
   ],
   iniciar() {
     arrResumo();
     $('arr-ajustes').replaceChildren(
-      escolha(ajustesArr, 'Jogar contra', 'arrModo', [['facil', 'Robô fácil'], ['esperto', 'Robô esperto'], ['amiga', 'Amiga']]),
+      escolha(ajustesArr, 'Jogar contra', 'arrModo', [['facil', 'Robô fácil'], ['esperto', 'Robô esperto'], ['amiga', 'Amiga'], ['online', 'Online']]),
       escolha(ajustesArr, 'Cenário', 'arrCenario', [['surpresa', 'Surpresa'], ...Object.entries(ARR_CENARIOS).map(([id, c]) => [id, c.nome])]),
     );
     arrNovaPartida();
   },
-  parar: arrParar,
+  parar() { arrParar(); ArremessoOnline.fechar(); },
 };
