@@ -190,6 +190,7 @@ canvas{image-rendering:pixelated}
   body:has(#tela-jogos:not(.hidden) #jogo-memoria:not(.hidden) #mem-partida:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
   body:has(#tela-jogos:not(.hidden) #jogo-xadrez:not(.hidden) #xad-online:not(.hidden)~#xad-mesa:not(.hidden)) :is(h1,.trocar-perfil,.nav,#xad-ajustes){display:none}
   body:has(#tela-jogos:not(.hidden) :is(#jogo-maumau,#jogo-pif):not(.hidden,.sem-mesa)>.corrida) :is(h1,.trocar-perfil,.nav,#mau-ajustes,#pif-ajustes){display:none}
+  body:has(#tela-jogos:not(.hidden) #jogo-arremesso:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
   body:has(#tela-jogos:not(.hidden) section:not(.hidden)>.corrida :is(.respostas,.teclado)) :is(h1,.trocar-perfil,.nav){display:none}
 }
 .carta{aspect-ratio:3/4;padding:.25rem;display:grid;place-items:center;align-content:center;background:var(--destaque);min-width:0}
@@ -373,6 +374,17 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
     <p id="pif-placar" class="vazio"></p>
   </section>
 
+  <section id="jogo-arremesso" class="pilha hidden" aria-label="Duelo de arremesso">
+    <div id="arr-ajustes"></div>
+    <ul id="arr-placar" class="corrida-lista"></ul>
+    <p id="arr-vez" role="status"></p>
+    <canvas id="arr-tela" class="arr-tela" role="img" aria-label="Quintal com os dois jogadores e uma cerca no meio"></canvas>
+    <button type="button" id="arr-lancar">🥚 Lançar</button>
+    <label class="arr-mira">Ângulo <output id="arr-angulo-valor" for="arr-angulo"></output><input type="range" id="arr-angulo" min="5" max="85" value="45"></label>
+    <label class="arr-mira">Força <output id="arr-forca-valor" for="arr-forca"></output><input type="range" id="arr-forca" min="10" max="100" value="60"></label>
+    <div class="direcoes dois"><button type="button" id="arr-espiar" aria-pressed="false">👀 Ver adversário</button><button type="button" id="arr-outra">🔄 Outra partida</button></div>
+  </section>
+
   <section id="jogo-naval" class="pilha hidden" aria-label="Batalha naval">
     <div id="nav-ajustes" class="pilha cartas-ajustes"></div>
     <p id="nav-vez" role="status"></p>
@@ -414,6 +426,16 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 #jogo-memoria{--largura:48rem}
 #jogo-xadrez,#jogo-maumau,#jogo-pif{--largura:34rem}
 #jogo-naval{--largura:30rem}
+#jogo-arremesso{--largura:40rem}
+/* Arremesso */
+#arr-placar{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+#arr-placar li{justify-content:center}
+#arr-placar progress{flex:1 1 100%;order:1;width:100%;min-width:0}
+.arr-tela{width:100%;height:clamp(13rem,38dvh,24rem);display:block;touch-action:none;border:2px solid var(--borda);border-radius:var(--raio)}
+.arr-mira{display:grid;grid-template-columns:auto 3rem 1fr;align-items:center;gap:var(--e1);font-weight:600}
+.arr-mira input{width:100%;min-height:var(--toque);accent-color:var(--destaque)}
+#jogo-arremesso button:disabled{opacity:.5;cursor:default}
+#jogo-arremesso [aria-pressed="true"]{background:var(--destaque);color:var(--sobre-destaque)}
 #jogo-memoria>:not(#mem-partida),#mem-partida>:not(.mesa){width:100%;max-width:24rem;justify-self:center}
 /* Opções compactas e centralizadas nas telas de configuração */
 .jogo .grade{display:flex;flex-wrap:wrap;justify-content:center;margin:0}
@@ -466,6 +488,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 <script src="maumau.js"></script>
 <script src="pif.js"></script>
 <script src="naval.js"></script>
+<script src="arremesso.js"></script>
 <script src="quarto.js"></script>
 <script src="perfis.js"></script>
 </body>
