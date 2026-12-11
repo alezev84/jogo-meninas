@@ -1,7 +1,9 @@
 'use strict';
 import '../public/regras-cartas.js'; // as mesmas regras usadas no aparelho
+import '../public/regras-arremesso.js';
 
 const R = globalThis.RegrasCartas;
+const A = globalThis.RegrasArremesso;
 const JOGOS_CARTAS = ['maumau', 'pif'];
 
 const COLS = 7;
@@ -477,6 +479,72 @@ export class SalaDO {
     this.broadcast(this.payloadSala());
   }
 
+  /* ---------- Arremesso 1x1: a sala sorteia mundo e vento, calcula cada voo e guarda o placar ---------- */
+  novoRoundArremesso(e, comeca) {
+    const nomes = Object.keys(A.ARR_CENARIOS);
+    const cenario = e.cenarioFixo ?? nomes[(e.primeiro + e.rounds[0] + e.rounds[1]) % nomes.length];
+    const estoque = () => Object.fromEntries(Object.entries(A.ARR_ITENS).map(([id, i]) => [id, Number.isFinite(i.usos) ? i.usos : null]));
+    Object.assign(e, { round: e.rounds[0] + e.rounds[1], mundo: A.arrNovoMundo(cenario), sujeira: [0, 0], pintas: [[], []],
+      estoque: [estoque(), estoque()], vez: comeca });
+    this.sortearVentoArremesso(e);
+  }
+
+  sortearVentoArremesso(e) {
+    e.vento = A.arrSorteio(0, 7) ? (Math.random() < .5 ? -1 : 1) * A.arrSorteio(3, A.ARR.ventoMax) : 0;
+  }
+
+  async tratarMensagemArremesso(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
+    const e = this.estado;
+
+    if (msg?.tipo === 'arr_iniciar') {
+      const ids = this.jogadoresConectados().map(j => j.jogador);
+      const recomeco = e.fase === 'fim' && e.duelo?.includes(quem);
+      if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      if (ids.length < 2) return erro('Espere a outra pessoa entrar na sala.');
+      if (e.fase === 'jogando') return;
+      const rodada = (e.rodada || 0) + 1;
+      const duelo = (rodada % 2 ? ids : [ids[1], ids[0]]).slice(0, 2); // a cada partida troca de lado
+      const novo = { jogo: 'arremesso', fase: 'jogando', rodada, duelo, rounds: [0, 0], n: 0, ultimo: null,
+        primeiro: A.arrSorteio(0, 2), cenarioFixo: Object.hasOwn(A.ARR_CENARIOS, msg.cenario) ? msg.cenario : null };
+      this.novoRoundArremesso(novo, 0);
+      this.estado = novo;
+    } else if (msg?.tipo === 'arr_tiro') {
+      const vez = e.vez;
+      // rodada e n impedem que um toque repetido vire dois arremessos
+      if (e.fase !== 'jogando' || msg.rodada !== e.rodada || msg.n !== e.n) return;
+      if (e.duelo[vez] !== quem) return erro('Não é a sua vez.');
+      const item = A.ARR_ITENS[msg.item] ? msg.item : null;
+      const angulo = Math.round(Number(msg.angulo)), forca = Math.round(Number(msg.forca));
+      if (!item || !(angulo >= 5 && angulo <= 85) || !(forca >= 10 && forca <= 100)) return erro('Arremesso inválido.');
+      const resta = e.estoque[vez][item];
+      if (resta !== null && resta <= 0) return erro('Esse item acabou.');
+
+      const tiro = { quem: vez, item, angulo, forca, vento: e.vento }, alvo = 1 - vez;
+      const { ovo, bateu } = A.arrSimular(e.mundo, tiro);
+      const dano = A.arrDano(e.mundo, tiro, ovo, bateu);
+      if (resta !== null) e.estoque[vez][item]--;
+      const pintas = e.pintas[alvo], total = Math.min(100, e.sujeira[alvo] + dano);
+      while (dano && pintas.length < Math.ceil(total / 17)) pintas.push(A.ARR_ITENS[item].cor);
+      e.sujeira[alvo] = total;
+      e.ultimo = { n: e.n, tiro, bateu, dano };
+      e.n++;
+      if (total < 100) {
+        e.vez = alvo;
+        this.sortearVentoArremesso(e);
+      } else {
+        e.rounds[vez]++;
+        e.ultimo.fimRound = true;
+        if (e.rounds[vez] >= A.ARR.roundsParaVencer) Object.assign(e, { fase: 'fim', vencedor: vez });
+        else this.novoRoundArremesso(e, alvo);   // quem perdeu começa o próximo round
+      }
+    } else return;
+
+    await this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -491,6 +559,8 @@ export class SalaDO {
     if (JOGOS_CARTAS.includes(this.jogo)) return this.tratarMensagemCartas(ws, quem, msg);
 
     if (this.jogo === 'xadrez') return this.tratarMensagemXadrez(ws, quem, msg);
+
+    if (this.jogo === 'arremesso') return this.tratarMensagemArremesso(ws, quem, msg);
 
     if (JOGOS_CORRIDA.includes(this.jogo)) return this.tratarMensagemCorrida(ws, quem, msg);
 
