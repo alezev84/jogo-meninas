@@ -2,18 +2,6 @@
 /* Baralho comum, usado pelos jogos de cartas (mau-mau e, depois, pif).
    Uma carta é um objeto simples { v: '7', n: 'copas' }: fácil de salvar e, no futuro, de enviar online. */
 
-const NAIPES = {
-  copas:   { simbolo: '♥︎', nome: 'copas',   vermelho: true },
-  espadas: { simbolo: '♠︎', nome: 'espadas', vermelho: false },
-  ouros:   { simbolo: '♦︎', nome: 'ouros',   vermelho: true },
-  paus:    { simbolo: '♣︎', nome: 'paus',    vermelho: false },
-};
-const VALORES = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
-const NOME_VALOR = { A: 'Ás', J: 'Valete', Q: 'Dama', K: 'Rei' };
-
-const criarBaralho = () => Object.keys(NAIPES).flatMap(n => VALORES.map(v => ({ v, n })));
-const nomeCarta = c => `${NOME_VALOR[c.v] ?? c.v} de ${NAIPES[c.n].nome}`;
-
 // Desenho da carta. "tag" = 'button' quando dá para tocar; "selo" = lembrete do poder da carta
 function cartaEl(carta, { tag = 'span', selo = '' } = {}) {
   const no = el(tag, { className: `naipe-carta${NAIPES[carta.n].vermelho ? ' vermelha' : ''}` },
