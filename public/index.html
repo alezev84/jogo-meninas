@@ -185,12 +185,13 @@ canvas{image-rendering:pixelated}
 .relogio .correndo{border-color:var(--destaque)}
 /* Na partida online, sala e botão de sair descem para depois do tabuleiro. */
 #jogo-memoria:has(>#mem-partida:not(.hidden))>#mem-online-box{order:1}
+/* O arremesso precisa de altura em qualquer tela ("← Jogos" continua). */
+body:has(#tela-jogos:not(.hidden) #jogo-arremesso:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
 /* Tela pequena ou baixa: durante a partida o cabeçalho some para o tabuleiro caber ("← Jogos" continua). */
 @media (max-width:47.999rem),(max-height:45rem){
   body:has(#tela-jogos:not(.hidden) #jogo-memoria:not(.hidden) #mem-partida:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
   body:has(#tela-jogos:not(.hidden) #jogo-xadrez:not(.hidden) #xad-online:not(.hidden)~#xad-mesa:not(.hidden)) :is(h1,.trocar-perfil,.nav,#xad-ajustes){display:none}
   body:has(#tela-jogos:not(.hidden) :is(#jogo-maumau,#jogo-pif):not(.hidden,.sem-mesa)>.corrida) :is(h1,.trocar-perfil,.nav,#mau-ajustes,#pif-ajustes){display:none}
-  body:has(#tela-jogos:not(.hidden) #jogo-arremesso:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
   body:has(#tela-jogos:not(.hidden) section:not(.hidden)>.corrida :is(.respostas,.teclado)) :is(h1,.trocar-perfil,.nav){display:none}
 }
 .carta{aspect-ratio:3/4;padding:.25rem;display:grid;place-items:center;align-content:center;background:var(--destaque);min-width:0}
@@ -375,11 +376,15 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
   </section>
 
   <section id="jogo-arremesso" class="pilha hidden" aria-label="Duelo de arremesso">
-    <div id="arr-ajustes"></div>
+    <details class="arr-opcoes"><summary id="arr-resumo">⚙️ Ajustes</summary><div id="arr-ajustes" class="pilha"></div></details>
     <ul id="arr-placar" class="corrida-lista"></ul>
     <p id="arr-vez" role="status"></p>
-    <canvas id="arr-tela" class="arr-tela" role="img" aria-label="Quintal com os dois jogadores e uma cerca no meio"></canvas>
-    <button type="button" id="arr-lancar">🥚 Lançar</button>
+    <div class="arr-palco">
+      <canvas id="arr-tela" class="arr-tela" role="img" aria-label="Cenário com os dois jogadores"></canvas>
+      <p id="arr-dica" aria-live="polite">Puxe para trás e solte.</p>
+    </div>
+    <div id="arr-itens" class="arr-itens" role="group" aria-label="O que jogar"></div>
+    <button type="button" id="arr-lancar">🎯 Lançar</button>
     <label class="arr-mira">Ângulo <output id="arr-angulo-valor" for="arr-angulo"></output><input type="range" id="arr-angulo" min="5" max="85" value="45"></label>
     <label class="arr-mira">Força <output id="arr-forca-valor" for="arr-forca"></output><input type="range" id="arr-forca" min="10" max="100" value="60"></label>
     <div class="direcoes dois"><button type="button" id="arr-espiar" aria-pressed="false">👀 Ver adversário</button><button type="button" id="arr-outra">🔄 Outra partida</button></div>
@@ -430,8 +435,19 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 /* Arremesso */
 #arr-placar{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
 #arr-placar li{justify-content:center}
-#arr-placar progress{flex:1 1 100%;order:1;width:100%;min-width:0}
-.arr-tela{width:100%;height:clamp(13rem,38dvh,24rem);display:block;touch-action:none;border:2px solid var(--borda);border-radius:var(--raio)}
+#arr-placar li{padding-block:.25rem;gap:0 var(--e1);font-size:.875rem}
+#arr-placar progress{flex:1 1 100%;order:1;width:100%;min-width:0;height:.5rem}
+#arr-vez{margin:0;font-size:.875rem;text-align:center}
+.arr-tela{width:100%;height:clamp(12rem,33dvh,24rem);display:block;touch-action:none;border:2px solid var(--borda);border-radius:var(--raio)}
+.arr-tela{user-select:none}
+.arr-palco{position:relative}
+#arr-dica{position:absolute;inset:auto var(--e1) .25rem;width:fit-content;max-width:calc(100% - 1rem);margin:0 auto;padding:0 var(--e1);text-align:center;font-size:.75rem;line-height:1.5;background:var(--cartao);border-radius:var(--raio);pointer-events:none}
+.arr-opcoes{background:var(--cartao);border-radius:var(--raio);padding:0 var(--e2)}
+.arr-opcoes summary{min-height:var(--toque);line-height:var(--toque);cursor:pointer;font-weight:600}
+.arr-opcoes[open]{padding-bottom:var(--e2)}
+.arr-itens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--e1)}
+.arr-itens button{display:grid;justify-items:center;padding:.25rem;min-height:var(--toque)}
+.arr-itens span{font-size:1.25rem}
 .arr-mira{display:grid;grid-template-columns:auto 3rem 1fr;align-items:center;gap:var(--e1);font-weight:600}
 .arr-mira input{width:100%;min-height:var(--toque);accent-color:var(--destaque)}
 #jogo-arremesso button:disabled{opacity:.5;cursor:default}
