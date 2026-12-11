@@ -8,6 +8,8 @@ const MAX_JOGADORES_TETO = 6;
 const JOGOS_CORRIDA = ['quiz', 'tabuada'];
 const CONTAGEM_MS = 3000;
 const MAX_PERGUNTAS = 15;
+const TEMPOS_XADREZ = [0, 3, 5, 10]; // minutos; 0 = sem relógio
+const CASA_XADREZ = /^[a-h][1-8]$/;
 
 function gerarCodigo(tamanho = 4) {
   let saida = '';
@@ -163,6 +165,7 @@ export class SalaDO {
       maxJogadores: this.maxJogadores,
       anfitriao: this.anfitriaoAtual(),
       estado: this.estado,
+      relogio: this.relogio(),
       jogadoresConectados: this.jogadoresConectados(),
       ...extra,
     };
@@ -328,6 +331,79 @@ export class SalaDO {
     }
   }
 
+  // Quanto resta para cada lado agora (xadrez com relógio).
+  relogio() {
+    const e = this.estado;
+    if (this.jogo !== 'xadrez' || !e.tempoMs) return undefined;
+    const resta = { ...e.resta };
+    if (e.fase === 'jogando') {
+      const vez = e.lances.length % 2 ? 'b' : 'w';
+      resta[vez] = Math.max(0, resta[vez] - (Date.now() - e.desde));
+    }
+    return resta;
+  }
+
+  async encerrarPorTempo(cor) {
+    this.estado.resta[cor] = 0;
+    Object.assign(this.estado, { fase: 'fim', vencedor: cor === 'w' ? 'b' : 'w', motivo: 'tempo' });
+    await this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
+  // O alarme acorda a sala quando o tempo de quem está na vez acaba, mesmo hibernada.
+  async alarm() {
+    const e = this.estado;
+    if (this.jogo !== 'xadrez' || e.fase !== 'jogando' || !e.tempoMs) return;
+    const vez = e.lances.length % 2 ? 'b' : 'w';
+    const resta = this.relogio()[vez];
+    if (resta > 0) return this.ctx.storage.setAlarm(Date.now() + resta);
+    return this.encerrarPorTempo(vez);
+  }
+
+  // Xadrez: a sala cuida da vez, da ordem dos lances e do relógio. As regras são conferidas nos aparelhos (chess.js).
+  async tratarMensagemXadrez(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
+
+    if (msg?.tipo === 'xadrez_iniciar') {
+      const ids = this.jogadoresConectados().map(j => j.jogador);
+      if (quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      if (ids.length < 2) return erro('Espere a outra pessoa entrar na sala.');
+      const minutos = TEMPOS_XADREZ.includes(msg.minutos) ? msg.minutos : 0;
+      const rodada = (this.estado.rodada || 0) + 1;
+      const [a, b] = rodada % 2 ? ids : [ids[1], ids[0]]; // a cada partida troca de cor
+      const tempoMs = minutos * 60000;
+      this.estado = {
+        jogo: 'xadrez', fase: 'jogando', rodada, tempoMs, brancas: a, pretas: b, lances: [],
+        resta: { w: tempoMs, b: tempoMs }, desde: Date.now(), vencedor: null, motivo: null,
+      };
+      if (tempoMs) await this.ctx.storage.setAlarm(Date.now() + tempoMs);
+      else await this.ctx.storage.deleteAlarm();
+    } else if (msg?.tipo === 'xadrez_jogada') {
+      const e = this.estado;
+      if (e.fase !== 'jogando' || msg.rodada !== e.rodada || msg.n !== e.lances.length) return;
+      const vez = e.lances.length % 2 ? 'b' : 'w';
+      if (quem !== (vez === 'w' ? e.brancas : e.pretas)) return erro('Não é a sua vez.');
+      if (!CASA_XADREZ.test(msg.de) || !CASA_XADREZ.test(msg.para)) return;
+      if (e.tempoMs) {
+        const resta = this.relogio()[vez];
+        if (resta <= 0) return this.encerrarPorTempo(vez);
+        e.resta[vez] = resta;
+      }
+      e.lances.push({ de: msg.de, para: msg.para });
+      e.desde = Date.now();
+      if (msg.fim === 'mate' || msg.fim === 'empate') {
+        Object.assign(e, { fase: 'fim', vencedor: msg.fim === 'mate' ? vez : 'empate', motivo: msg.fim });
+        await this.ctx.storage.deleteAlarm();
+      } else if (e.tempoMs) {
+        await this.ctx.storage.setAlarm(Date.now() + e.resta[vez === 'w' ? 'b' : 'w']);
+      }
+    } else return;
+
+    await this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -338,6 +414,8 @@ export class SalaDO {
     }
 
     const quem = this.jogadorDoSocket(ws);
+
+    if (this.jogo === 'xadrez') return this.tratarMensagemXadrez(ws, quem, msg);
 
     if (JOGOS_CORRIDA.includes(this.jogo)) return this.tratarMensagemCorrida(ws, quem, msg);
 
