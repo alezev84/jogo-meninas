@@ -493,6 +493,21 @@ export class SalaDO {
     e.vento = A.arrSorteio(0, 7) ? (Math.random() < .5 ? -1 : 1) * A.arrSorteio(3, A.ARR.ventoMax) : 0;
   }
 
+  // Chave de 4: guarda quem ganhou e perdeu, monta a disputa do 3º lugar e a final e, no fim, o pódio
+  fecharEtapaArremesso(e) {
+    const ch = e.chave;
+    if (!ch) return;
+    const et = ch.etapas[ch.atual];
+    et.vencedor = e.duelo[e.vencedor];
+    et.perdedor = e.duelo[1 - e.vencedor];
+    const [s1, s2, terceiro, final] = ch.etapas;
+    if (ch.atual === 1) {
+      terceiro.duelo = [s1.perdedor, s2.perdedor];
+      final.duelo = [s1.vencedor, s2.vencedor];
+    }
+    if (ch.atual === 3) Object.assign(ch, { fim: true, podio: [final.vencedor, final.perdedor, terceiro.vencedor, terceiro.perdedor] });
+  }
+
   async tratarMensagemArremesso(ws, quem, msg) {
     const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
     if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
@@ -500,13 +515,28 @@ export class SalaDO {
 
     if (msg?.tipo === 'arr_iniciar') {
       const ids = this.jogadoresConectados().map(j => j.jogador);
-      const recomeco = e.fase === 'fim' && e.duelo?.includes(quem);
-      if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
-      if (ids.length < 2) return erro('Espere a outra pessoa entrar na sala.');
       if (e.fase === 'jogando') return;
-      const rodada = (e.rodada || 0) + 1;
-      const duelo = (rodada % 2 ? ids : [ids[1], ids[0]]).slice(0, 2); // a cada partida troca de lado
-      const novo = { jogo: 'arremesso', fase: 'jogando', rodada, duelo, rounds: [0, 0], n: 0, ultimo: null,
+      const ch = e.chave, proxima = e.fase === 'fim' && ch && !ch.fim;
+      const recomeco = e.fase === 'fim';   // depois de uma partida, qualquer jogadora da sala pode seguir
+      if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      const chave = proxima || msg.modo === 'chave';
+      if (ids.length < (chave ? 4 : 2)) return erro(chave ? 'A chave precisa de 4 pessoas na sala.' : 'Espere a outra pessoa entrar na sala.');
+      let duelo, chaveNova = null;
+      if (proxima) {
+        chaveNova = ch; ch.atual++;
+        duelo = ch.etapas[ch.atual].duelo;
+        if (!duelo.every(a => ids.includes(a))) { ch.atual--; return erro('Falta uma das jogadoras desta partida voltar para a sala.'); }
+      } else if (chave) {
+        const sorteio = ids.slice(0, 4).sort(() => Math.random() - .5);
+        const etapa = (nome, duelo = null) => ({ nome, duelo, vencedor: null, perdedor: null });
+        chaveNova = { atual: 0, fim: false, podio: null,
+          etapas: [etapa('Semifinal 1', sorteio.slice(0, 2)), etapa('Semifinal 2', sorteio.slice(2)), etapa('Disputa do 3º lugar'), etapa('Final')] };
+        duelo = chaveNova.etapas[0].duelo;
+      } else {
+        const rodadaAnterior = e.rodada || 0;
+        duelo = ((rodadaAnterior + 1) % 2 ? ids : [ids[1], ids[0]]).slice(0, 2);   // a cada partida troca de lado
+      }
+      const novo = { jogo: 'arremesso', fase: 'jogando', rodada: (e.rodada || 0) + 1, duelo, rounds: [0, 0], n: 0, ultimo: null, chave: chaveNova,
         primeiro: A.arrSorteio(0, 2), cenarioFixo: Object.hasOwn(A.ARR_CENARIOS, msg.cenario) ? msg.cenario : null };
       this.novoRoundArremesso(novo, 0);
       this.estado = novo;
@@ -536,7 +566,7 @@ export class SalaDO {
       } else {
         e.rounds[vez]++;
         e.ultimo.fimRound = true;
-        if (e.rounds[vez] >= A.ARR.roundsParaVencer) Object.assign(e, { fase: 'fim', vencedor: vez });
+        if (e.rounds[vez] >= A.ARR.roundsParaVencer) { Object.assign(e, { fase: 'fim', vencedor: vez }); this.fecharEtapaArremesso(e); }
         else this.novoRoundArremesso(e, alvo);   // quem perdeu começa o próximo round
       }
     } else return;
