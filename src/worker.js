@@ -59,8 +59,7 @@ function acharQuatro(tab) {
       }
     }
   }
-  return null;
-}
+  return null;}
 
 function criarEstadoLiga4() {
   return {
