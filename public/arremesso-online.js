@@ -38,13 +38,13 @@ const ArremessoOnline = (() => {
     if (limpo && !/^[A-Z0-9]{4,8}$/.test(limpo)) return falhar('O código tem 4 letras ou números.');
     c.ocupado = true; c.aviso = ''; desenhar();
     try {
-      const sala = limpo || (await RedeJogos.criarSala({ jogo: 'arremesso', maxJogadores: 2 })).codigo;
+      const sala = limpo || (await RedeJogos.criarSala({ jogo: 'arremesso', maxJogadores: 4 })).codigo;
       if (sessao !== c) return;
       const p = Dados.perfis();
       await RedeJogos.conectar(sala, {
         onMensagem: msg => { if (sessao === c) receber(sala, msg); },
         onFechar: () => { if (sessao === c && c.sala) falhar('A conexão caiu. Entre de novo com o código.'); },
-      }, { jogo: 'arremesso', maxJogadores: 2, nome: p.lista.find(x => x.id === p.ativo)?.apelido ?? '' });
+      }, { jogo: 'arremesso', maxJogadores: 4, nome: p.lista.find(x => x.id === p.ativo)?.apelido ?? '' });
     } catch (erro) {
       console.error(erro);
       if (sessao === c) falhar('Não deu para conectar. Confira a internet e o código.');
@@ -80,7 +80,7 @@ const ArremessoOnline = (() => {
     sincronizar(e);
   }
 
-  function sincronizar(e, manterTexto = false) {
+  function sincronizar(e) {
     clearTimeout(arrEspera);
     const novoRound = !arr || arr.rodadaSala !== e.rodada || arr.round !== e.round, eu = meuLado();
     if (!arr || arr.rodadaSala !== e.rodada) {
@@ -99,17 +99,50 @@ const ArremessoOnline = (() => {
     for (const i of [0, 1]) if (!arr.estoque[i][arr.item[i]]) arr.item[i] = 'ovo';
     $('jogo-arremesso').classList.remove('arr-lobby');
     $('arr-online').classList.add('hidden');
-    if (!manterTexto) $('arr-vez').textContent = textoDaVez(e);
+    const ch = e.chave;
+    $('arr-outra').textContent = e.fase !== 'fim' ? '🔄 Outra partida' : ch && !ch.fim ? '▶️ Próxima partida' : '🔄 Revanche';
+    if (e.fase === 'fim') registrar(e);
+    $('arr-vez').textContent = textoDaVez(e);
     arrDesenharPlacar();
     arrAnimar();
   }
 
+  /* Placar só neste aparelho (por perfil): confrontos contra cada pessoa e troféus da chave.
+     Ranking de verdade, entre aparelhos, depende de login (Supabase) e fica para depois. */
+  const CHAVE_RANK = 'arremesso.rank.v1';
+  const lerRank = () => ({ confrontos: {}, trofeus: [0, 0, 0, 0], ...Dados.ler(CHAVE_RANK) });
+  function registrar(e) {
+    if (arr.eu < 0 || c.registrado === `${e.rodada}`) return;
+    c.registrado = `${e.rodada}`;
+    const rank = lerRank(), outro = nome(1 - arr.eu), ganhei = e.vencedor === arr.eu;
+    const cont = rank.confrontos[outro] ?? { v: 0, d: 0 };
+    rank.confrontos[outro] = { v: cont.v + ganhei, d: cont.d + !ganhei };
+    const pos = e.chave?.fim ? e.chave.podio.indexOf(c.eu) : -1;
+    if (pos >= 0) rank.trofeus[pos]++;
+    Dados.gravar(CHAVE_RANK, rank);
+  }
+
+  function resumoDoFim(e) {
+    const ch = e.chave, rank = lerRank(), outro = arr.eu >= 0 ? nome(1 - arr.eu) : null, cont = outro && rank.confrontos[outro];
+    const partes = [`${nome(e.vencedor)} venceu a partida! 🏆`];
+    if (ch?.fim) {
+      const [a, b, t, q] = ch.podio.map(nomeDoAssento);
+      partes.push(`Final da chave: 🥇 ${a} · 🥈 ${b} · 🥉 ${t} · 4º ${q}.`);
+      if (arr.eu >= 0) partes.push(`Seus troféus: 🥇${rank.trofeus[0]} 🥈${rank.trofeus[1]} 🥉${rank.trofeus[2]}.`);
+    } else if (ch) {
+      const prox = ch.etapas[ch.atual + 1];
+      partes.push(`Próxima: ${prox.nome}, ${prox.duelo.map(nomeDoAssento).join(' × ')}.`);
+    } else if (cont) partes.push(`Placar contra ${outro}: você ${cont.v} × ${cont.d}.`);
+    return partes.join(' ');
+  }
+
   function textoDaVez(e) {
-    if (e.fase === 'fim') return `${nome(e.vencedor)} venceu a partida! 🏆`;
+    if (e.fase === 'fim') return resumoDoFim(e);
     const metros = Math.round((e.mundo.xs[1] - e.mundo.xs[0]) / ARR.porMetro);
     const falta = c.conectados.length < 2 ? ' Esperando a outra pessoa voltar…' : '';
     const de = e.vez === arr.eu ? 'Sua vez' : `Vez: ${nome(e.vez)}`;
-    return `Round ${e.round + 1}: ${ARR_CENARIOS[e.mundo.cenario].nome}, ${metros} m. ${de}. ${arrTextoVento()}${falta}`;
+    const etapa = e.chave ? `${e.chave.etapas[e.chave.atual].nome} · ` : '';
+    return `${etapa}Round ${e.round + 1}: ${ARR_CENARIOS[e.mundo.cenario].nome}, ${metros} m. ${de}. ${arrTextoVento()}${falta}`;
   }
 
   function processarFila() {
@@ -139,7 +172,7 @@ const ArremessoOnline = (() => {
     arrDesenharPlacar();
     arrEspera = setTimeout(() => {
       if (!c) return;
-      sincronizar(e, e.fase === 'fim');
+      sincronizar(e);
       processarFila();
     }, fimRound ? 2500 : 1600);
   }
@@ -155,7 +188,9 @@ const ArremessoOnline = (() => {
   }
 
   function recomecar() {
-    if (!RedeJogos.enviar({ tipo: 'arr_iniciar', cenario: ajustesArr.arrCenario })) avisar('Sem conexão com a sala.');
+    // depois da primeira partida, o formato segue o que a sala já está jogando
+    const modo = c.estado?.rodada ? (c.estado.chave ? 'chave' : '1x1') : ajustesArr.arrFormato;
+    if (!RedeJogos.enviar({ tipo: 'arr_iniciar', modo, cenario: ajustesArr.arrCenario })) avisar('Sem conexão com a sala.');
   }
 
   const nome = i => i === arr?.eu ? 'Você' : nomeDoAssento(c.estado.duelo[i]);
@@ -179,9 +214,11 @@ const ArremessoOnline = (() => {
     const lidero = c.eu === c.anfitriao;
     painel.replaceChildren(
       el('p', { className: 'corrida-sala' }, 'Sala ', el('strong', { textContent: c.sala })),
-      el('p', { role: 'status', textContent: c.conectados.length < 2 ? 'Passe o código. Esperando a outra pessoa…' : `${c.conectados.length} na sala` }),
-      lidero ? botao('▶️ Começar', recomecar, { disabled: c.conectados.length < 2 })
-        : el('p', { textContent: 'Quem criou a sala escolhe o cenário (em ⚙️) e começa.' }),
+      el('p', { role: 'status', textContent: c.conectados.length < 2 ? 'Passe o código. Esperando a outra pessoa…' : `${c.conectados.length} na sala (a chave precisa de 4)` }),
+      ...(lidero ? [
+        escolha(ajustesArr, 'Formato', 'arrFormato', [['1x1', '1 contra 1'], ['chave', 'Chave de 4']]),
+        botao('▶️ Começar', recomecar),
+      ] : [el('p', { textContent: 'Quem criou a sala escolhe o formato e o cenário (em ⚙️) e começa.' })]),
       botao('🚪 Sair da sala', () => { fechar(); arrNovaPartida(); }),
     );
   }
