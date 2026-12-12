@@ -20,7 +20,7 @@ function arrMiraDoRobo(mundo, quem, nivel, tentativas, item, vento) {
 
 /* ---------- 3. Tela ---------- */
 const CHAVE_ARR = 'arremesso.v1';
-const ajustesArr = { arrModo: 'facil', arrCenario: 'surpresa' };
+const ajustesArr = { arrModo: 'facil', arrCenario: 'surpresa', arrFormato: '1x1' };
 let arr = null;          // partida atual
 let arrQuadro = 0, arrEspera = null, arrArrasto = null;
 const arrSemMovimento = matchMedia('(prefers-reduced-motion: reduce)');
@@ -45,6 +45,7 @@ function arrBonecos() {
 function arrNovaPartida() {
   arrParar();
   ArremessoOnline.fechar();
+  $('arr-outra').textContent = '🔄 Outra partida';
   if (ajustesArr.arrModo === 'online') return ArremessoOnline.abrir();
   const nomes = Object.keys(ARR_CENARIOS);
   arr = { rounds: [0, 0], vez: 0, bonecos: arrBonecos(), primeiro: arrSorteio(0, nomes.length - 1) };
@@ -356,7 +357,8 @@ JOGOS.arremesso = {
     'Acerte o outro lado. Na cabeça suja mais!',
     '🥚 Ovo e 🍊 Laranja: sujam pouco e quase não sofrem com o vento. 🥧 Torta (3): suja médio. 🎂 Bolo (2): suja muito, mas o vento leva longe.',
     'Olhe o vento 💨 antes de jogar: ele muda a cada vez.',
-    'Online: uma cria a sala e passa o código; a outra entra com ele. Quem criou escolhe o cenário (em ⚙️) e começa.',
+    'Online: uma cria a sala e passa o código; as outras entram com ele. Quem criou escolhe o cenário (em ⚙️), o formato (1 contra 1 ou chave de 4) e começa.',
+    'Chave de 4: duas semifinais, disputa do 3º lugar e final, cada uma em melhor de 3. Quem espera a vez assiste.',
     'Quem ficar 100% sujo perde o round. Vence quem ganhar 2 rounds.',
     '“Ver adversário” leva a câmera até o outro lado.',
   ],
