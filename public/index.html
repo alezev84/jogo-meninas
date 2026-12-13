@@ -338,6 +338,25 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
     <div id="quiz-fim" class="pilha hidden"><div id="quiz-resultado" role="status"></div><button type="button" id="quiz-outra">🔄 Jogar de novo</button></div>
   </section>
 
+  <section id="jogo-numeros" class="pilha hidden" aria-label="Números em ordem">
+    <div id="nt-ajustes"></div>
+    <div class="placar"><p>Movimentos: <strong id="nt-movs">0</strong></p><p>Tempo: <strong id="nt-tempo">0:00</strong></p><p>Recorde: <strong id="nt-recorde">—</strong></p></div>
+    <div id="nt-mesa" class="nt-mesa" role="group" aria-label="Quebra-cabeça de números"></div>
+    <p id="nt-status" role="status"></p>
+    <button type="button" id="nt-outra">🔄 Embaralhar de novo</button>
+  </section>
+
+  <section id="jogo-cronometro" class="pilha hidden" aria-label="Cronômetro">
+    <div id="cr-ajustes"></div>
+    <div class="placar"><p>Rodada: <strong id="cr-rodada">1 de 5</strong></p><p>Melhor: <strong id="cr-recorde">—</strong></p></div>
+    <p id="cr-alvo" class="cr-alvo"></p>
+    <p id="cr-relogio" class="cr-relogio" aria-hidden="true">0,00</p>
+    <button type="button" id="cr-botao" class="cr-botao">▶ Começar</button>
+    <ul id="cr-lista" class="historico"></ul>
+    <p id="cr-status" role="status"></p>
+    <button type="button" id="cr-outra" class="hidden">🔄 Jogar de novo</button>
+  </section>
+
   <section id="jogo-adedonha" class="pilha hidden" aria-label="Adedonha">
     <div id="ad-painel" class="pilha"></div>
   </section>
@@ -438,6 +457,18 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 #jogo-naval{--largura:30rem}
 #jogo-arremesso{--largura:40rem}
 #jogo-adedonha{--largura:64rem}
+#jogo-cronometro{--largura:26rem}
+.cr-alvo{font-size:1.5rem;font-weight:700;text-align:center}
+.cr-relogio{font-size:4rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;background:var(--cartao);border-radius:var(--raio);padding:var(--e2)}
+.cr-relogio.escondido{color:var(--suave)}
+.cr-botao{min-height:5rem;font-size:1.5rem}
+#jogo-numeros{--largura:26rem}
+.nt-mesa{position:relative;aspect-ratio:1;container-type:inline-size;background:var(--borda);border-radius:var(--raio)}
+.nt-peca{position:absolute;inset:0 auto auto 0;width:calc(100% / var(--n));height:calc(100% / var(--n));min-height:0;padding:0;
+  border:4px solid transparent;background:var(--cartao);background-clip:padding-box;border-radius:calc(var(--raio) + 4px);
+  font-size:calc(55cqw / var(--n));transform:translate(calc(var(--c) * 100%),calc(var(--r) * 100%));transition:transform .12s}
+.nt-peca[data-certa="true"]{background:#bfe8cf;color:#1b4d33}
+@media (prefers-reduced-motion:reduce){.nt-peca{transition:none}}
 .jogo:has(#jogo-adedonha:not(.hidden)){max-width:72rem}
 body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
 .ad-bloco{display:grid;gap:var(--e2)}
@@ -520,6 +551,8 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="avatar.js"></script>
 <script src="jogos.js"></script>
 <script src="jogo2048.js"></script>
+<script src="numeros.js"></script>
+<script src="cronometro.js"></script>
 <script src="memoria.js"></script>
 <script src="tabuada.js"></script>
 <script src="rede.js"></script>
