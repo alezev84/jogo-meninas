@@ -4,7 +4,7 @@
    Cada jogo entra com um item em CORRIDAS: { campos(), gerar(total), sortearDepois? } */
 
 const QTDS_CORRIDA = ['8', '10', '15'];
-const ajustesCorrida = { corQtd: '10', corMateria: 'misto', corAno: '3', corNivel: 'facil' };
+const ajustesCorrida = { corQtd: '10', corMateria: 'misto', corAno: 'facil', corNivel: 'facil' };
 
 const CORRIDAS = {
   quiz: {
