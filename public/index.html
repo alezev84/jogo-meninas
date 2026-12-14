@@ -357,6 +357,26 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
     <button type="button" id="cr-outra" class="hidden">🔄 Jogar de novo</button>
   </section>
 
+  <section id="jogo-pistas" class="pilha hidden" aria-label="Jogo das 3 pistas">
+    <div id="ps-ajustes" class="pilha"></div>
+    <div id="ps-jogo" class="pilha hidden">
+      <div class="placar"><p id="ps-rodada"></p><p id="ps-placar"></p></div>
+      <button type="button" id="ps-som" aria-pressed="true">🔊 Som ligado</button>
+      <p id="ps-categoria" class="ps-categoria"></p>
+      <p id="ps-vez" class="ps-vez" role="status"></p>
+      <ol id="ps-dicas" class="ps-dicas" aria-label="Dicas"></ol>
+      <form id="ps-form" class="ps-form" autocomplete="off">
+        <label for="ps-resposta" class="so-leitor">Sua resposta</label>
+        <input id="ps-resposta" type="text" placeholder="O que é?" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <button type="submit">✔ Responder</button>
+      </form>
+      <button type="button" id="ps-passar">💡 Próxima dica</button>
+      <p id="ps-retorno" class="ps-retorno" role="status"></p>
+      <button type="button" id="ps-seguir" class="hidden">Próxima rodada →</button>
+    </div>
+    <div id="ps-fim" class="pilha hidden"><p id="ps-resultado" role="status"></p><button type="button" id="ps-outra">🔄 Jogar de novo</button></div>
+  </section>
+
   <section id="jogo-adedonha" class="pilha hidden" aria-label="Adedonha">
     <div id="ad-painel" class="pilha"></div>
   </section>
@@ -457,6 +477,20 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 #jogo-naval{--largura:30rem}
 #jogo-arremesso{--largura:40rem}
 #jogo-adedonha{--largura:64rem}
+#jogo-pistas{--largura:30rem}
+.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ps-categoria{text-align:center;font-weight:700;font-size:1.125rem}
+#ps-som[aria-pressed="false"]{color:var(--suave);border-style:dashed}
+.ps-vez{text-align:center;font-weight:700;font-size:1.125rem;min-height:1.5rem}
+.ps-dicas{list-style:none;padding:0;display:grid;gap:var(--e1)}
+.ps-dicas li{padding:var(--e2);border-radius:var(--raio);background:var(--cartao);border:2px solid var(--borda);line-height:1.5}
+.ps-dicas li[data-aberta="false"]{color:var(--suave);border-style:dashed}
+.ps-dicas li[data-nova="true"]{border-color:var(--destaque);font-weight:600;animation:ps-entra .3s ease-out}
+.ps-form{display:grid;grid-template-columns:1fr auto;gap:var(--e1)}
+.ps-form input{min-height:3rem;font-size:1.25rem;padding:0 var(--e2);border:2px solid var(--destaque);border-radius:var(--raio);min-width:0}
+.ps-retorno{min-height:3rem;font-weight:600}
+@keyframes ps-entra{from{opacity:0;transform:translateY(-.5rem)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ps-dicas li[data-nova="true"]{animation:none}}
 #jogo-cronometro{--largura:26rem}
 .cr-alvo{font-size:1.5rem;font-weight:700;text-align:center}
 .cr-relogio{font-size:4rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;background:var(--cartao);border-radius:var(--raio);padding:var(--e2)}
@@ -553,6 +587,9 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="jogo2048.js"></script>
 <script src="numeros.js"></script>
 <script src="cronometro.js"></script>
+<script src="banco-pistas.js"></script>
+<script src="regras-pistas.js"></script>
+<script src="pistas.js"></script>
 <script src="memoria.js"></script>
 <script src="tabuada.js"></script>
 <script src="rede.js"></script>
