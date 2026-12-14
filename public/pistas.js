@@ -4,18 +4,19 @@
 
 const { PIS, pisConfere, pisTurnos, pisPontos } = RegrasPistas;
 const PS_CHAVE = 'pistas.v1';
-const psAjustes = { psJogadores: '1', psCategoria: 'misto', psRodadas: '5', psVoz: '1' };
+const psAjustes = { psJogadores: '1', psCategoria: 'misto', psNivel: '1', psRodadas: '5', psVoz: '1' };
 let ps = null; // partida atual
 
 /* ---------- Sorteio (prefere itens que ainda não saíram neste aparelho) ---------- */
-function psSortear(categoria, total) {
+function psSortear(categoria, total, nivel = 2) {
   const vistos = new Set(Dados.ler(PS_CHAVE)?.vistos ?? []);
-  const pool = PISTAS_BANCO.filter(i => categoria === 'misto' || i.cat === categoria);
+  // Fácil (1): só palavras conhecidas; Difícil (2): inclui as raras
+  const pool = PISTAS_BANCO.filter(i => (categoria === 'misto' || i.cat === categoria) && i.nivel <= nivel);
   return embaralhar(pool).sort((a, b) => vistos.has(a.resposta) - vistos.has(b.resposta)).slice(0, total);
 }
 function psMarcarVisto(resposta) {
   const dados = Dados.ler(PS_CHAVE) ?? {};
-  const vistos = [...(dados.vistos ?? []).filter(r => r !== resposta), resposta].slice(-60);
+  const vistos = [...(dados.vistos ?? []).filter(r => r !== resposta), resposta].slice(-150);
   Dados.gravar(PS_CHAVE, { ...dados, vistos });
 }
 
@@ -47,7 +48,7 @@ function psMostrarVoz() {
 /* ---------- Partida ---------- */
 function psComecar() {
   const jogadores = Number(psAjustes.psJogadores);
-  const itens = psSortear(psAjustes.psCategoria, Number(psAjustes.psRodadas));
+  const itens = psSortear(psAjustes.psCategoria, Number(psAjustes.psRodadas), Number(psAjustes.psNivel));
   if (!itens.length) return avisar('Não achei itens para essa escolha.');
   psSalvarVoz();
   ps = { jogadores, itens, n: 0, placar: [0, 0], turnos: [], t: 0, acabou: false, inicio: 0 };
@@ -136,7 +137,7 @@ function psTerminar() {
   let texto;
   if (ps.jogadores === 2) texto = a === b ? `Empate! 🤝 (${a} × ${b})` : `${psNomeJogador(a > b ? 0 : 1)} venceu! 🏆 (${a} × ${b})`;
   else {
-    const chave = `solo${ps.itens.length}`, dados = Dados.ler(PS_CHAVE) ?? {}, recordes = dados.recordes ?? {};
+    const chave = `solo${ps.itens.length}${psAjustes.psNivel === "2" ? "d" : ""}`, dados = Dados.ler(PS_CHAVE) ?? {}, recordes = dados.recordes ?? {};
     const melhor = a > (recordes[chave] ?? -1);
     if (melhor) { recordes[chave] = a; if (!Dados.gravar(PS_CHAVE, { ...dados, recordes })) avisar('Este navegador não deixou salvar o recorde.'); }
     texto = `Você fez ${a} de ${maximo} pontos.${melhor ? ' Novo recorde! 🏆' : ` Seu recorde: ${recordes[chave]}.`}`;
@@ -172,6 +173,7 @@ function psAjustesTela() {
     escolha(psAjustes, 'Quem joga', 'psJogadores', [['1', 'Sozinho'], ['2', 'Duelo']]),
     escolha(psAjustes, 'Categoria', 'psCategoria', [['misto', 'Misturado'], ...Object.entries(PISTAS_CATEGORIAS)]),
     ...(psTemVoz ? [escolha(psAjustes, 'Narração (voz)', 'psVoz', [['1', 'Ligada'], ['0', 'Desligada']])] : []),
+    escolha(psAjustes, 'Nível', 'psNivel', [['1', 'Fácil: palavras conhecidas'], ['2', 'Difícil: inclui palavras raras']]),
     escolha(psAjustes, 'Rodadas', 'psRodadas', PIS.rodadas.map(n => [String(n), String(n)])),
     el('button', { type: 'button', id: 'ps-comecar', textContent: '▶️ Começar', onclick: psComecar }),
   );
