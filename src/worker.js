@@ -2,11 +2,13 @@
 import '../public/regras-cartas.js'; // as mesmas regras usadas no aparelho
 import '../public/regras-arremesso.js';
 import '../public/regras-adedonha.js';
+import '../public/regras-naval.js';
 import { PALAVRAS, PROIBIDAS } from './banco-adedonha.js';
 
 const R = globalThis.RegrasCartas;
 const A = globalThis.RegrasArremesso;
 const D = globalThis.RegrasAdedonha;
+const N = globalThis.RegrasNaval;
 const BANCO_AD = D.adMontarBanco(PALAVRAS, PROIBIDAS);
 const JOGOS_CARTAS = ['maumau', 'pif'];
 
@@ -59,7 +61,8 @@ function acharQuatro(tab) {
       }
     }
   }
-  return null;}
+  return null;
+}
 
 function criarEstadoLiga4() {
   return {
@@ -88,8 +91,8 @@ export class SalaDO {
   }
 
   salvar() {
-    const { configurado, jogo, maxJogadores, estado, segredo, respostas } = this;
-    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas });
+    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas });
   }
 
   aplicarConfigSePreciso(params) {
@@ -138,7 +141,9 @@ export class SalaDO {
     for (const ws of this.socketsAtivos()) {
       try {
         // nas cartas, cada aparelho recebe só a própria mão
-        ws.send(this.segredo ? JSON.stringify({ ...payload, visao: this.visaoCartas(this.jogadorDoSocket(ws)) }) : raw);
+        const j = this.jogadorDoSocket(ws);
+        if (this.jogo === 'naval') ws.send(JSON.stringify({ ...payload, frota: this.frotaDoAssento(j) }));   // cada aparelho vê só a própria frota
+        else ws.send(this.segredo ? JSON.stringify({ ...payload, visao: this.visaoCartas(j) }) : raw);
       } catch {
         // ignora socket já fechado
       }
@@ -708,6 +713,61 @@ export class SalaDO {
     this.broadcast(this.payloadSala());
   }
 
+  /* ---------- Batalha naval 1x1: a sala guarda as duas frotas em segredo e só conta o resultado de cada tiro ---------- */
+  frotaDoAssento(assento) {
+    const e = this.estado, lado = e.lados?.indexOf(assento) ?? -1;
+    return lado >= 0 && this.frotas?.[lado] ? this.frotas[lado] : null;
+  }
+
+  // Tudo que a sala publica: nada aqui revela navios que ainda não foram descobertos
+  atualizarMapasNaval(e) {
+    const f = this.frotas;
+    e.mapas = [0, 1].map(i => (f?.[0] && f?.[1] ? N.visaoDoAtirador(f[1 - i], e.tiros[i]) : Array(N.CASAS).fill('')));
+    e.afundados = [0, 1].map(i => (f?.[i] ? f[i].filter(n => N.afundou(n, e.tiros[1 - i])).map(n => n.nome) : []));
+    e.revelada = e.fase === 'fim' ? f : null;
+  }
+
+  async tratarMensagemNaval(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
+    const e = this.estado, lado = e.lados?.indexOf(quem) ?? -1;
+
+    if (msg?.tipo === 'nav_iniciar') {
+      if (e.fase === 'arrumando' || e.fase === 'jogando') return;
+      const recomeco = e.fase === 'fim';   // depois de uma partida, qualquer jogador da sala pode seguir
+      if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      const ids = this.jogadoresConectados().map(j => j.jogador).slice(0, 2);
+      if (ids.length < 2) return erro('Espere a outra pessoa entrar na sala.');
+      const rodada = (e.rodada || 0) + 1;
+      this.frotas = [null, null];
+      this.estado = { jogo: 'naval', fase: 'arrumando', rodada, lados: rodada % 2 ? ids : [ids[1], ids[0]], prontos: [false, false],
+        vez: 0, tiros: [[], []], vencedor: null, ultimo: null, n: 0 };
+    } else if (msg?.tipo === 'nav_frota') {
+      if (e.fase !== 'arrumando' || lado < 0) return;
+      if (e.prontos[lado]) return erro('Você já escondeu seus navios.');
+      const frota = N.validarFrota(msg.frota);
+      if (!frota) return erro('Essa disposição de navios não vale.');
+      this.frotas[lado] = frota;
+      e.prontos[lado] = true;
+      if (e.prontos.every(Boolean)) e.fase = 'jogando';
+    } else if (msg?.tipo === 'nav_tiro') {
+      if (e.fase !== 'jogando' || lado < 0) return;
+      if (msg.rodada !== e.rodada || msg.n !== e.n) return;   // evita que um toque repetido vire dois tiros
+      if (e.vez !== lado) return erro('Não é a sua vez.');
+      const tiro = N.atirar({ frotas: this.frotas, tiros: e.tiros, vez: e.vez, vencedor: null }, Number(msg.casa));
+      if (!tiro) return erro('Essa casa já foi atirada.');
+      e.tiros = tiro.estado.tiros;
+      e.ultimo = { lado, casa: Number(msg.casa), resultado: tiro.resultado, navio: tiro.resultado === 'afundou' ? tiro.navio.nome : null };
+      e.vez = tiro.estado.vez;
+      e.n++;
+      if (tiro.estado.vencedor !== null) Object.assign(e, { fase: 'fim', vencedor: tiro.estado.vencedor });
+    } else return;
+
+    this.atualizarMapasNaval(this.estado);
+    await this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -726,6 +786,8 @@ export class SalaDO {
     if (this.jogo === 'arremesso') return this.tratarMensagemArremesso(ws, quem, msg);
 
     if (this.jogo === 'adedonha') return this.tratarMensagemAdedonha(ws, quem, msg);
+
+    if (this.jogo === 'naval') return this.tratarMensagemNaval(ws, quem, msg);
 
     if (JOGOS_CORRIDA.includes(this.jogo)) return this.tratarMensagemCorrida(ws, quem, msg);
 
