@@ -1,72 +1,8 @@
 'use strict';
 /* Batalha naval. REGRAS em funções puras, TELA só desenha. Mar = 64 casas numeradas de 0 a 63. */
 
-/* ---------- 1. Regras (mude aqui as "regras da casa") ---------- */
-const REGRAS_NAVAL = {
-  lado: 8,
-  repeteAoAcertar: true,
-  navios: [['Porta-aviões', 4], ['Cruzador', 3], ['Submarino', 3], ['Lancha', 2], ['Bote', 2]],
-};
-const L = REGRAS_NAVAL.lado, CASAS = L * L;
-const linhaDe = i => Math.floor(i / L), colunaDe = i => i % L;
-const nomeCasa = i => `${'ABCDEFGH'[colunaDe(i)]}${linhaDe(i) + 1}`;
-
-// Casas vizinhas (com ou sem as diagonais)
-function vizinhas(i, diagonais = false) {
-  const passos = [[-1,0],[1,0],[0,-1],[0,1], ...(diagonais ? [[-1,-1],[-1,1],[1,-1],[1,1]] : [])];
-  return passos.map(([dl, dc]) => [linhaDe(i) + dl, colunaDe(i) + dc])
-    .filter(([l, c]) => l >= 0 && l < L && c >= 0 && c < L).map(([l, c]) => l * L + c);
-}
-// Casas ocupadas por um navio, ou null se ele sair do mar
-function casasDoNavio(inicio, tamanho, vertical) {
-  const fim = (vertical ? linhaDe(inicio) : colunaDe(inicio)) + tamanho;
-  return fim > L ? null : Array.from({ length: tamanho }, (_, k) => inicio + k * (vertical ? L : 1));
-}
-// Navios não podem se encostar, nem na diagonal
-function cabeNavio(frota, casas, ignorar) {
-  if (!casas) return false;
-  const proibidas = new Set(frota.filter(n => n !== ignorar).flatMap(n => n.casas.flatMap(i => [i, ...vizinhas(i, true)])));
-  return casas.every(i => !proibidas.has(i));
-}
-function sortearFrota() {
-  for (let tentativa = 0; tentativa < 100; tentativa++) {
-    const frota = [];
-    const deuCerto = REGRAS_NAVAL.navios.every(([nome, tamanho]) => {
-      const opcoes = [true, false].flatMap(vertical => [...Array(CASAS).keys()].map(i => ({ nome, vertical, casas: casasDoNavio(i, tamanho, vertical) })))
-        .filter(o => cabeNavio(frota, o.casas));
-      if (!opcoes.length) return false;
-      frota.push(opcoes[Math.floor(Math.random() * opcoes.length)]);
-      return true;
-    });
-    if (deuCerto) return frota;
-  }
-  throw new Error('Não foi possível montar a frota');
-}
-
-const afundou = (navio, tiros) => navio.casas.every(i => tiros.includes(i));
-
-// tiros[j] = casas em que o jogador j já atirou (no mar do adversário)
-function atirar(e, casa) {
-  const quem = e.vez, alvo = e.frotas[1 - quem];
-  if (e.vencedor !== null || e.tiros[quem].includes(casa)) return null;
-  const meus = [...e.tiros[quem], casa];
-  const navio = alvo.find(n => n.casas.includes(casa));
-  const resultado = !navio ? 'agua' : afundou(navio, meus) ? 'afundou' : 'acertou';
-  const venceu = alvo.every(n => afundou(n, meus));
-  const troca = !venceu && (resultado === 'agua' || !REGRAS_NAVAL.repeteAoAcertar);
-  return { resultado, navio, estado: { ...e, tiros: e.tiros.map((t, i) => i === quem ? meus : t), vez: troca ? 1 - quem : quem, vencedor: venceu ? quem : null } };
-}
-
-// O que o atirador pode saber: água, acerto, afundado e a água em volta de navio afundado
-function visaoDoAtirador(frotaAlvo, tiros) {
-  const mapa = Array(CASAS).fill('');
-  for (const i of tiros) mapa[i] = frotaAlvo.some(n => n.casas.includes(i)) ? 'acerto' : 'agua';
-  for (const n of frotaAlvo.filter(n => afundou(n, tiros))) {
-    n.casas.forEach(i => { mapa[i] = 'afundado'; });
-    n.casas.flatMap(i => vizinhas(i, true)).forEach(i => { if (!mapa[i]) mapa[i] = 'agua'; });
-  }
-  return mapa;
-}
+/* ---------- 1. Regras (ficam em regras-naval.js, as mesmas da sala online) ---------- */
+const { REGRAS_NAVAL, L, CASAS, linhaDe, colunaDe, nomeCasa, vizinhas, casasDoNavio, cabeNavio, sortearFrota, arrumar, afundou, atirar, visaoDoAtirador } = RegrasNaval;
 
 /* ---------- 2. Computador (recebe só a VISÃO do atirador: não espia os seus navios) ---------- */
 function tiroDoComputador(mapa, tamanhos, nivel) {
@@ -99,6 +35,8 @@ const nomeNaval = i => navalDupla() ? `Jogadora ${i + 1}` : i === 0 ? 'Você' : 
 
 function novaNaval() {
   clearTimeout(esperaNaval);
+  if (ajustesNaval.navalModo === 'online') return NavalOnline.abrir();
+  NavalOnline.fechar();
   try {
     naval = { frotas: [sortearFrota(), sortearFrota()], tiros: [[], []], vez: 0, vencedor: null };
     telaNaval = { fase: navalDupla() ? 'passe' : 'arrumar', depois: 'arrumar', dono: 0, escolhido: null, frase: '' };
@@ -111,16 +49,8 @@ function novaNaval() {
 }
 
 function arrumarNavio(casa) {
-  const frota = naval.frotas[telaNaval.dono];
-  const tocado = frota.find(n => n.casas.includes(casa));
-  const atual = frota.find(n => n.nome === telaNaval.escolhido);
-  if (tocado && tocado !== atual) { telaNaval.escolhido = tocado.nome; telaNaval.frase = `${tocado.nome}: toque no mar para mover, ou nele de novo para girar.`; return; }
-  if (!atual) { telaNaval.frase = 'Toque num navio para escolher.'; return; }
-  const vertical = tocado ? !atual.vertical : atual.vertical;
-  const casas = casasDoNavio(tocado ? atual.casas[0] : casa, atual.casas.length, vertical);
-  if (!cabeNavio(frota, casas, atual)) { telaNaval.frase = 'Aí não cabe: os navios não podem sair do mar nem se encostar.'; return; }
-  Object.assign(atual, { casas, vertical });
-  telaNaval.frase = `${atual.nome} no lugar!`;
+  const { escolhido, frase } = arrumar(naval.frotas[telaNaval.dono], telaNaval.escolhido, casa);
+  Object.assign(telaNaval, { escolhido, frase });
 }
 
 function disparar(casa) {
@@ -224,6 +154,7 @@ $('nav-mar').addEventListener('click', e => {
   const botao = e.target.closest('button');
   if (!botao || botao.getAttribute('aria-disabled') === 'true') return;
   const casa = Number(botao.dataset.i);
+  if (NavalOnline.aberta()) return NavalOnline.tocar(casa);
   if (telaNaval.fase === 'arrumar') { arrumarNavio(casa); desenharNaval(); } else disparar(casa);
 });
 // Teclado: um único Tab entra no mar e as setas andam pelas casas
@@ -237,8 +168,10 @@ $('nav-mar').addEventListener('keydown', e => {
   const casas = $('nav-mar').children;
   casas[i].tabIndex = -1; casas[novo].tabIndex = 0; casas[novo].focus();
 });
-$('nav-sortear').addEventListener('click', () => { naval.frotas[telaNaval.dono] = sortearFrota(); telaNaval.escolhido = null; telaNaval.frase = ''; desenharNaval(); });
+$('nav-sortear').addEventListener('click', () => {
+  if (NavalOnline.aberta()) return NavalOnline.sortear(); naval.frotas[telaNaval.dono] = sortearFrota(); telaNaval.escolhido = null; telaNaval.frase = ''; desenharNaval(); });
 $('nav-pronto').addEventListener('click', () => {
+  if (NavalOnline.aberta()) return NavalOnline.pronto();
   Object.assign(telaNaval, { escolhido: null, frase: '' });
   if (!navalDupla()) telaNaval.fase = 'jogar';
   else if (telaNaval.dono === 0) Object.assign(telaNaval, { fase: 'passe', depois: 'arrumar', dono: 1 });
@@ -250,7 +183,7 @@ $('nav-seguir').addEventListener('click', () => {
   else Object.assign(telaNaval, { fase: telaNaval.depois, frase: '' });
   desenharNaval();
 });
-$('nav-outra').addEventListener('click', novaNaval);
+$('nav-outra').addEventListener('click', () => (NavalOnline.aberta() ? NavalOnline.recomecar() : novaNaval()));
 $('nav-ajustes').addEventListener('change', novaNaval);
 
 JOGOS.naval = {
@@ -261,13 +194,14 @@ JOGOS.naval = {
     'Acertou? Atira de novo!',
     'Os navios nunca se encostam, nem na diagonal. Quando um afunda, a água em volta aparece.',
     'Vence quem afundar os 5 navios primeiro.',
+    'Online: uma pessoa cria a sala e passa o código; a outra entra com ele. Cada uma esconde seus navios no próprio aparelho.',
   ],
   iniciar() {
-    const modo = escolha(ajustesNaval, 'Jogar contra', 'navalModo', [['robo','Robô'],['amiga','Amiga']]);
+    const modo = escolha(ajustesNaval, 'Jogar contra', 'navalModo', [['robo','Robô'],['amiga','Amiga'],['online','Online']]);
     const nivel = escolha(ajustesNaval, 'Robô', 'navalNivel', [['facil','Fácil'],['esperto','Esperto']]);
     nivel.id = 'nav-nivel';
     $('nav-ajustes').replaceChildren(modo, nivel);
     novaNaval();
   },
-  parar() { clearTimeout(esperaNaval); },
+  parar() { clearTimeout(esperaNaval); NavalOnline.fechar(); },
 };
