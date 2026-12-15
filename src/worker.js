@@ -3,12 +3,15 @@ import '../public/regras-cartas.js'; // as mesmas regras usadas no aparelho
 import '../public/regras-arremesso.js';
 import '../public/regras-adedonha.js';
 import '../public/regras-naval.js';
+import '../public/regras-pistas.js';
+import '../public/banco-pistas.js';
 import { PALAVRAS, PROIBIDAS } from './banco-adedonha.js';
 
 const R = globalThis.RegrasCartas;
 const A = globalThis.RegrasArremesso;
 const D = globalThis.RegrasAdedonha;
 const N = globalThis.RegrasNaval;
+const P = globalThis.RegrasPistas;
 const BANCO_AD = D.adMontarBanco(PALAVRAS, PROIBIDAS);
 const JOGOS_CARTAS = ['maumau', 'pif'];
 
@@ -91,8 +94,8 @@ export class SalaDO {
   }
 
   salvar() {
-    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas } = this;
-    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas });
+    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens });
   }
 
   aplicarConfigSePreciso(params) {
@@ -768,6 +771,78 @@ export class SalaDO {
     this.broadcast(this.payloadSala());
   }
 
+  /* ---------- 3 Pistas 2 jogadores: a sala sorteia as palavras e guarda a resposta; cada dica só sai na hora certa ---------- */
+  novaRodadaPistas(e) {
+    const item = this.itens[e.n], turnos = P.pisTurnos(2, e.n % 2);
+    Object.assign(e, { t: 0, turno: turnos[0], acabou: false, resposta: null, categoria: globalThis.PISTAS_FRASES[item.cat], ultimo: null });
+    this.mostrarDicasPistas(e);
+  }
+
+  // Só as dicas já liberadas vão para os aparelhos (a resposta só aparece quando a rodada acaba)
+  mostrarDicasPistas(e) {
+    const item = this.itens[e.n];
+    e.dicas = item.dicas.slice(0, e.acabou ? 3 : e.turno.dica + 1);
+    e.resposta = e.acabou ? item.resposta : null;
+    e.seq = (e.seq || 0) + 1;
+  }
+
+  errouPistas(e, ultimo) {
+    const turnos = P.pisTurnos(2, e.n % 2);
+    if (e.t + 1 >= turnos.length) { e.acabou = true; e.ultimo = { ...ultimo, fim: true }; }
+    else { e.t++; e.turno = turnos[e.t]; e.ultimo = ultimo; }
+    this.mostrarDicasPistas(e);
+  }
+
+  async tratarMensagemPistas(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
+    const e = this.estado, lado = e.lados?.indexOf(quem) ?? -1;
+
+    if (msg?.tipo === 'pis_iniciar') {
+      if (e.fase === 'jogando') return;
+      const recomeco = e.fase === 'fim';   // depois de uma partida, qualquer jogador da sala pode seguir
+      if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      const ids = this.jogadoresConectados().map(j => j.jogador).slice(0, 2);
+      if (ids.length < 2) return erro('Espere a outra pessoa entrar na sala.');
+      const pedido = recomeco ? e.config : msg;
+      const categoria = Object.hasOwn(globalThis.PISTAS_CATEGORIAS, pedido?.categoria) ? pedido.categoria : 'misto';
+      const nivel = Number(pedido?.nivel) === 2 ? 2 : 1;
+      const rodadas = P.PIS.rodadas.includes(Number(pedido?.rodadas)) ? Number(pedido.rodadas) : P.PIS.rodadas[0];
+      const pool = globalThis.PISTAS_BANCO.filter(i => (categoria === 'misto' || i.cat === categoria) && i.nivel <= nivel);
+      for (let i = pool.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [pool[i], pool[k]] = [pool[k], pool[i]]; }
+      this.itens = pool.slice(0, rodadas);
+      if (!this.itens.length) return erro('Não achei palavras para essa escolha.');
+      const rodada = (e.rodada || 0) + 1;
+      this.estado = { jogo: 'pistas', fase: 'jogando', rodada, config: { categoria, nivel, rodadas }, lados: rodada % 2 ? ids : [ids[1], ids[0]],
+        n: 0, total: this.itens.length, placar: [0, 0], seq: 0 };
+      this.novaRodadaPistas(this.estado);
+    } else if (msg?.tipo === 'pis_resposta' || msg?.tipo === 'pis_passar') {
+      if (e.fase !== 'jogando' || e.acabou || lado < 0) return;
+      if (msg.n !== e.n || msg.seq !== e.seq) return;   // evita que um toque repetido valha duas vezes
+      if (e.turno.j !== lado) return erro('Não é a sua vez.');
+      if (msg.tipo === 'pis_passar') this.errouPistas(e, { j: lado, tipo: 'passou' });
+      else {
+        const texto = String(msg.texto ?? '').trim().slice(0, P.PIS.maxTexto);
+        if (!texto) return erro('Escreva uma resposta primeiro.');
+        const item = this.itens[e.n];
+        if (P.pisConfere(texto, item)) {
+          const pontos = P.pisPontos(e.turno.dica);
+          e.placar[lado] += pontos;
+          e.acabou = true;
+          e.ultimo = { j: lado, tipo: 'acertou', pontos, fim: true };
+          this.mostrarDicasPistas(e);
+        } else this.errouPistas(e, { j: lado, tipo: 'errou', texto });
+      }
+    } else if (msg?.tipo === 'pis_seguir') {
+      if (e.fase !== 'jogando' || !e.acabou || lado < 0 || msg.n !== e.n) return;
+      if (e.n + 1 >= e.total) Object.assign(e, { fase: 'fim', seq: e.seq + 1 });
+      else { e.n++; this.novaRodadaPistas(e); }
+    } else return;
+
+    await this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -788,6 +863,8 @@ export class SalaDO {
     if (this.jogo === 'adedonha') return this.tratarMensagemAdedonha(ws, quem, msg);
 
     if (this.jogo === 'naval') return this.tratarMensagemNaval(ws, quem, msg);
+
+    if (this.jogo === 'pistas') return this.tratarMensagemPistas(ws, quem, msg);
 
     if (JOGOS_CORRIDA.includes(this.jogo)) return this.tratarMensagemCorrida(ws, quem, msg);
 
