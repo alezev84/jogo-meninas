@@ -93,6 +93,7 @@ function psAtualizar() {
 }
 
 function psResponder(texto) {
+  if (PistasOnline.aberta()) return PistasOnline.responder(texto);
   if (!ps || ps.acabou) return;
   const item = ps.itens[ps.n], turno = ps.turnos[ps.t];
   if (!texto.trim()) { $('ps-retorno').textContent = 'Escreva uma resposta primeiro.'; return; }
@@ -150,12 +151,13 @@ function psTerminar() {
 /* ---------- Eventos ---------- */
 $('ps-form').addEventListener('submit', e => { e.preventDefault(); psResponder($('ps-resposta').value); });
 $('ps-passar').addEventListener('click', () => {
+  if (PistasOnline.aberta()) return PistasOnline.passar();
   if (!ps || ps.acabou) return;
   const ultimoTurno = ps.t + 1 >= ps.turnos.length;
   psErrou(ultimoTurno ? '🏳️ Sem resposta.' : ps.jogadores === 2 ? `${psNomeJogador(ps.turnos[ps.t].j)} passou a vez.` : '💡 Dica nova!');
 });
-$('ps-seguir').addEventListener('click', () => { if (++ps.n >= ps.itens.length) psTerminar(); else psRodada(); });
-$('ps-outra').addEventListener('click', psAjustesTela);
+$('ps-seguir').addEventListener('click', () => { if (PistasOnline.aberta()) return PistasOnline.seguir(); if (++ps.n >= ps.itens.length) psTerminar(); else psRodada(); });
+$('ps-outra').addEventListener('click', () => (PistasOnline.aberta() ? PistasOnline.recomecar() : psAjustesTela()));
 $('ps-som').addEventListener('click', () => {
   psAjustes.psVoz = psAjustes.psVoz === '1' ? '0' : '1';
   psSalvarVoz(); psMostrarVoz();
@@ -170,14 +172,23 @@ function psAjustesTela() {
   $('ps-fim').classList.add('hidden');
   $('ps-ajustes').classList.remove('hidden');
   $('ps-ajustes').replaceChildren(
-    escolha(psAjustes, 'Quem joga', 'psJogadores', [['1', 'Sozinho'], ['2', 'Duelo']]),
+    escolha(psAjustes, 'Quem joga', 'psJogadores', [['1', 'Sozinho'], ['2', 'Duelo'], ['online', 'Online']]),
     escolha(psAjustes, 'Categoria', 'psCategoria', [['misto', 'Misturado'], ...Object.entries(PISTAS_CATEGORIAS)]),
     ...(psTemVoz ? [escolha(psAjustes, 'Narração (voz)', 'psVoz', [['1', 'Ligada'], ['0', 'Desligada']])] : []),
     escolha(psAjustes, 'Nível', 'psNivel', [['1', 'Fácil: palavras conhecidas'], ['2', 'Difícil: inclui palavras raras']]),
     escolha(psAjustes, 'Rodadas', 'psRodadas', PIS.rodadas.map(n => [String(n), String(n)])),
     el('button', { type: 'button', id: 'ps-comecar', textContent: '▶️ Começar', onclick: psComecar }),
   );
+  psAplicarModo();
 }
+
+// Online: o botão Começar sai e entra o painel da sala (só reage à troca de "Quem joga")
+function psAplicarModo() {
+  const online = psAjustes.psJogadores === 'online';
+  $('ps-comecar').classList.toggle('hidden', online);
+  if (online) { if (!PistasOnline.aberta()) PistasOnline.abrir(); } else PistasOnline.fechar();
+}
+$('ps-ajustes').addEventListener('change', e => { if (e.target.name === 'psJogadores') psAplicarModo(); });
 
 // as 3 dicas são criadas uma vez
 $('ps-dicas').replaceChildren(...[0, 1, 2].map(() => el('li')));
@@ -191,7 +202,8 @@ JOGOS.pistas = {
     'A resposta precisa ser exata, escrita certinha, sem errar nenhuma letra. Acento e letra maiúscula não importam.',
     'Se errar, aparece a próxima dica.',
     'No duelo, cada um tenta na sua vez. Quem não souber pode passar a vez.',
+    'Online: uma pessoa cria a sala e passa o código; a outra entra com ele. Quem criou escolhe as opções e começa.',
   ],
   iniciar() { psAjustesTela(); },
-  parar() { psCalar(); ps = null; },
+  parar() { psCalar(); PistasOnline.fechar(); ps = null; },
 };
