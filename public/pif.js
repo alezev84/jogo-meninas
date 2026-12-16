@@ -113,6 +113,7 @@ function desenharPif() {
     lixo.disabled = !minhaVez || pif.fase !== 'comprar';
     $('pif-lixo').replaceChildren(lixo);
   } else $('pif-lixo').replaceChildren(el('p', { textContent: 'Lixo vazio' }));
+  entradaSuave($('pif-lixo'));
 
   $('pif-vez').textContent = fim ? `${pif.vencedor === 0 && !pifDupla() && !pifOnline() ? 'Você bateu' : `${nomePif(pif.vencedor)} bateu`}! 🏆 Veja os jogos:`
     : telaPif.passe ? `Passe o aparelho para a ${nomePif(pif.vez)}.`
@@ -142,6 +143,8 @@ function desenharPif() {
   }
   lote.append(...[...arranjo.soltas].sort(porNaipe).map(botao));
   $('pif-mao').replaceChildren(lote);
+  entradaSuave($('pif-mao'));
+  $('pif-mao').classList.toggle('minha-vez', minhaVez);
 
   const p = lerPlacar(CHAVE_PIF);
   $('pif-placar').textContent = pifDupla() || pifOnline() ? '' : `Suas vitórias: ${p.vitorias} · derrotas: ${p.derrotas}`;

@@ -106,14 +106,13 @@ $('quiz-opcoes').addEventListener('click', e => {
   t.tempo += performance.now() - t.desde; // o tempo para durante a correção
   const certo = botao.textContent === p.certa;
   if (certo) t.acertos++;
-  [...$('quiz-opcoes').children].forEach(b => {
-    b.disabled = true;
-    if (b.textContent === p.certa) { b.classList.add('certa'); b.textContent = `✅ ${p.certa}`; }
-  });
-  if (!certo) { botao.classList.add('errada'); botao.textContent = `❌ ${botao.textContent}`; }
-  $('quiz-retorno').textContent = certo ? 'Acertou!' : `Quase! A resposta é: ${p.certa}`;
-  marcarVista(p.texto);
-  // quem avança é a criança: dá tempo de ler a resposta certa
+  // Quem errou NÃO vê a resposta certa: a pergunta volta mais tarde e o jogo não entrega respostas de graça.
+  [...$('quiz-opcoes').children].forEach(b => { b.disabled = true; });
+  if (certo) { botao.classList.add('certa'); botao.textContent = `✅ ${p.certa}`; }
+  else { botao.classList.add('errada'); botao.textContent = `❌ ${botao.textContent}`; }
+  $('quiz-retorno').textContent = certo ? 'Acertou!' : 'Não foi dessa vez. Essa pergunta pode voltar mais tarde.';
+  if (certo) marcarVista(p.texto);   // só as acertadas saem da fila; as erradas voltam
+  // quem avança é a criança: dá tempo de ler o resultado
   $('quiz-seguir').classList.remove('hidden');
   $('quiz-seguir').focus({ preventScroll: true });
 });

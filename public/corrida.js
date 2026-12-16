@@ -134,13 +134,14 @@ const Corrida = (() => {
     if (!RedeJogos.enviar({ tipo: 'corrida_resposta', rodada: c.rodada, n: eu.n, resposta: valor })) return avisar('Sem conexão com a sala.');
     c.trava = true;
     const certo = valor === p.certa;
+    const entregaResposta = c.id !== 'quiz';   // no quiz quem erra não vê a certa (a pergunta volta mais tarde)
     c.painel.querySelectorAll('.respostas button, .teclado button').forEach(b => {
       b.disabled = true;
-      if (b.dataset.opcao === p.certa) { b.classList.add('certa'); b.textContent = `✅ ${p.certa}`; }
+      if (b.dataset.opcao === p.certa && (certo || entregaResposta)) { b.classList.add('certa'); b.textContent = `✅ ${p.certa}`; }
     });
     if (!certo && origem) { origem.classList.add('errada'); origem.textContent = `❌ ${valor}`; }
-    c.painel.querySelector('[data-retorno]').textContent = certo ? 'Acertou!' : `Quase! Era: ${p.certa}`;
-    if (c.id === 'quiz') marcarVista(p.texto);
+    c.painel.querySelector('[data-retorno]').textContent = certo ? 'Acertou!' : entregaResposta ? `Quase! Era: ${p.certa}` : 'Não foi dessa vez.';
+    if (c.id === 'quiz' && certo) marcarVista(p.texto);
     c.espera = setTimeout(() => { c.trava = false; c.resposta = ''; c.chave = ''; desenhar(); }, 900);
   }
 

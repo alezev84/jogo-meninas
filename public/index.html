@@ -29,6 +29,25 @@ canvas{image-rendering:pixelated}
 .hidden{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Modal de fim de jogo e confete */
+.fim-modal[open]{display:grid;gap:var(--e2);justify-items:center;text-align:center;overflow:visible;animation:modal-entra .25s ease-out}
+.fim-modal h2{margin:0;font-size:1.5rem}
+.modal-icone{font-size:3.5rem;line-height:1}
+.modal-texto{white-space:pre-line;color:var(--suave)}
+.fim-modal button{min-width:min(100%,12rem)}
+@keyframes modal-entra{from{opacity:0;transform:scale(.9) translateY(1rem)}}
+.confetes{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.confete{position:absolute;top:-1.5rem;left:var(--x);width:.6rem;height:1rem;background:var(--cor);border-radius:2px;animation:confete-cai var(--dur) var(--atraso) linear forwards}
+@keyframes confete-cai{to{transform:translateY(110vh) rotate(var(--giro))}}
+/* Esconde-esconde */
+#jogo-esconde{--largura:40rem}
+.esd-tela{width:100%;aspect-ratio:6/5;max-height:62vh;display:block;border-radius:var(--raio);background:#241d31;touch-action:none;image-rendering:auto}
+.esd-barra{display:flex;justify-content:space-between;align-items:center;padding:0 var(--e1);touch-action:none;user-select:none;-webkit-user-select:none}
+.esd-analogico{position:relative;width:8.5rem;height:8.5rem;border-radius:50%;background:var(--cartao);border:3px solid var(--destaque);display:grid;place-items:center;touch-action:none}
+.esd-analogico::after{content:attr(data-nome);position:absolute;bottom:-1.4rem;font-size:.75rem;color:var(--suave)}
+.esd-analogico .knob{width:3.5rem;height:3.5rem;border-radius:50%;background:var(--destaque);opacity:.85;pointer-events:none}
+@media (hover:hover) and (pointer:fine){.esd-barra{display:none}}   /* no computador: teclado e mouse */
+#esd-status{min-height:3rem}
 </style>
 </head>
 <body>
@@ -243,9 +262,18 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 .mao{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--e1);padding-top:var(--e1);min-height:5.5rem}
 .rivais{list-style:none;padding:0;display:flex;justify-content:center;gap:var(--e1)}
 .rivais li{display:grid;white-space:nowrap;background:var(--cartao);border:3px solid transparent;border-radius:var(--raio);padding:var(--e1)}
+.rivais li{text-align:center}
 .rivais li.ativo{border-color:var(--destaque)}
+.leque{display:flex;justify-content:center;align-items:center;min-height:2.5rem;padding-left:.75rem;margin:.25rem 0}
+.leque[data-mais]::after{content:attr(data-mais);margin-left:.25rem;font-size:.75rem;font-weight:600;color:var(--suave)}
+.costas{width:1.75rem;height:2.5rem;margin-left:-.75rem;border-radius:.3rem;border:2px solid #fff;background:repeating-linear-gradient(45deg,var(--destaque) 0 .3rem,#8d6be0 .3rem .6rem);box-shadow:0 1px 3px #0005}
+.costas.entra,.naipe-carta.entra{animation:carta-entra .25s ease-out}
+.costas.sai{animation:carta-sai .2s ease-in forwards}
+@keyframes carta-entra{from{opacity:0;transform:scale(.6)}}
+@keyframes carta-sai{to{opacity:0;transform:scale(.6)}}
+.mao.minha-vez{background:color-mix(in srgb,var(--destaque) 12%,transparent);border-radius:var(--raio)}
 .centro{display:flex;justify-content:center;align-items:center;gap:var(--e3)}
-.monte{width:6rem;height:5rem;padding:var(--e1);background:var(--destaque);color:var(--sobre-destaque)}
+.monte{width:6rem;height:5rem;padding:var(--e1);background:var(--destaque);color:var(--sobre-destaque);box-shadow:3px 3px 0 var(--borda),6px 6px 0 var(--borda)}   /* pilha de cartas */
 .monte:disabled,#mau-avisar:disabled{opacity:.6;cursor:default}
 #mau-avisar[aria-pressed="true"]{background:var(--destaque);color:var(--sobre-destaque)}
 .historico{list-style:none;padding:0;color:var(--suave);font-size:.875rem;min-height:4rem}
@@ -376,6 +404,20 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
       <button type="button" id="ps-seguir" class="hidden">Próxima rodada →</button>
     </div>
     <div id="ps-fim" class="pilha hidden"><p id="ps-resultado" role="status"></p><button type="button" id="ps-outra">🔄 Jogar de novo</button></div>
+  </section>
+
+  <section id="jogo-esconde" class="pilha hidden" aria-label="Esconde-esconde">
+    <div id="esd-ajustes" class="pilha"></div>
+    <div id="esd-jogo" class="pilha hidden">
+      <div class="placar"><p id="esd-tempo" role="timer"></p><p id="esd-achados"></p></div>
+      <canvas id="esd-tela" class="esd-tela" role="img" aria-label="Mapa do esconde-esconde visto de cima. Use os analógicos, as setas ou W A S D para andar."></canvas>
+      <div class="esd-barra" aria-label="Controles de toque">
+        <div id="esd-esq" class="esd-analogico" role="presentation" data-nome="Andar"><span class="knob"></span></div>
+        <div id="esd-dir" class="esd-analogico" role="presentation" data-nome="Olhar"><span class="knob"></span></div>
+      </div>
+      <p id="esd-status" role="status"></p>
+      <div class="direcoes dois"><button type="button" id="esd-sair">⬅ Sair da partida</button><button type="button" id="esd-outra" class="hidden">🔄 Jogar de novo</button></div>
+    </div>
   </section>
 
   <section id="jogo-adedonha" class="pilha hidden" aria-label="Adedonha">
@@ -618,6 +660,9 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="regras-adedonha.js"></script>
 <script src="adedonha.js"></script>
 <script src="quarto.js"></script>
+<script src="modal.js"></script>
+<script src="regras-esconde.js"></script>
+<script src="esconde.js"></script>
 <script src="perfis.js"></script>
 </body>
 </html>

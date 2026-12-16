@@ -99,6 +99,7 @@ function desenharMau() {
   desenharRivais($('mau-rivais'), mau.maos, eu, fim ? null : mau.vez, nomeMau);
 
   $('mau-descarte').replaceChildren(cartaEl(mau.mesa.at(-1), { selo: REGRAS_MAU.selos[mau.mesa.at(-1).v] }));
+  entradaSuave($('mau-descarte'));
   const naipe = NAIPES[mau.naipe];
   $('mau-naipe').textContent = `Naipe da vez: ${naipe.simbolo} ${naipe.nome}${mau.acumulado ? ` · ataque de +${mau.acumulado}!` : ''}`;
 
@@ -130,6 +131,8 @@ function desenharMau() {
     lote.append(botao);
   }
   $('mau-mao').replaceChildren(lote);
+  entradaSuave($('mau-mao'));
+  $('mau-mao').classList.toggle('minha-vez', minhaVez);
 
   const aviso = $('mau-avisar');
   aviso.disabled = !minhaVez || mau.maos[eu].length !== 2;

@@ -6,7 +6,6 @@ const CR_CHAVE = 'cronometro.v1';
 const CR_RODADAS = 5;
 const CR_NIVEIS = {
   facil:   { nome: 'Fácil: relógio sempre visível', visivelMs: Infinity },
-  medio:   { nome: 'Médio: some depois de 2 s',     visivelMs: 2000 },
   dificil: { nome: 'Difícil: não aparece',          visivelMs: 0 },
 };
 const crAjustes = { crNivel: 'facil' };
@@ -120,7 +119,7 @@ JOGOS.cronometro = {
     'O jogo pede um tempo, por exemplo “Pare em 5,0 s”.',
     'Toque em Começar e depois em PARAR quando achar que passou esse tempo.',
     'Quanto mais perto do tempo pedido, melhor. Ganha quem tiver o menor erro total nas 5 rodadas.',
-    'Fácil: o relógio aparece. Médio: some depois de 2 segundos. Difícil: não aparece — conte de cabeça!',
+    'Fácil: o relógio aparece. Difícil: não aparece — conte de cabeça!',
   ],
   iniciar() { crAjustesTela(); crNova(); },
   parar() { cancelAnimationFrame(cr?.quadro); },

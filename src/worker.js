@@ -94,8 +94,8 @@ export class SalaDO {
   }
 
   salvar() {
-    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens } = this;
-    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens });
+    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas });
   }
 
   aplicarConfigSePreciso(params) {
@@ -782,7 +782,8 @@ export class SalaDO {
   mostrarDicasPistas(e) {
     const item = this.itens[e.n];
     e.dicas = item.dicas.slice(0, e.acabou ? 3 : e.turno.dica + 1);
-    e.resposta = e.acabou ? item.resposta : null;
+    // a resposta só é entregue a quem acertou; se ninguém acertou ela não aparece (e pode sair em outra partida)
+    e.resposta = e.acabou && e.ultimo?.tipo === 'acertou' ? item.resposta : null;
     e.seq = (e.seq || 0) + 1;
   }
 
@@ -798,6 +799,11 @@ export class SalaDO {
     if (quem < 1 || quem > this.maxJogadores) return erro('Espectadores não alteram o jogo.');
     const e = this.estado, lado = e.lados?.indexOf(quem) ?? -1;
 
+    if (msg?.tipo === 'pis_vistas') {   // palavras que o aparelho já viu: só serve para sortear palavras novas
+      if (!Array.isArray(msg.lista)) return;
+      this.vistas = { ...this.vistas, [quem]: msg.lista.slice(-150).map(r => String(r).slice(0, 40)) };
+      return this.salvar();
+    }
     if (msg?.tipo === 'pis_iniciar') {
       if (e.fase === 'jogando') return;
       const recomeco = e.fase === 'fim';   // depois de uma partida, qualquer jogador da sala pode seguir
@@ -810,7 +816,9 @@ export class SalaDO {
       const rodadas = P.PIS.rodadas.includes(Number(pedido?.rodadas)) ? Number(pedido.rodadas) : P.PIS.rodadas[0];
       const pool = globalThis.PISTAS_BANCO.filter(i => (categoria === 'misto' || i.cat === categoria) && i.nivel <= nivel);
       for (let i = pool.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [pool[i], pool[k]] = [pool[k], pool[i]]; }
-      this.itens = pool.slice(0, rodadas);
+      // palavras que ninguém da sala viu vêm primeiro; depois as que só uma pessoa viu
+      const quemViu = r => ids.filter(id => this.vistas?.[id]?.includes(r)).length;
+      this.itens = pool.sort((a, b) => quemViu(a.resposta) - quemViu(b.resposta)).slice(0, rodadas);
       if (!this.itens.length) return erro('Não achei palavras para essa escolha.');
       const rodada = (e.rodada || 0) + 1;
       this.estado = { jogo: 'pistas', fase: 'jogando', rodada, config: { categoria, nivel, rodadas }, lados: rodada % 2 ? ids : [ids[1], ids[0]],

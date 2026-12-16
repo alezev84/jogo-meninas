@@ -101,13 +101,13 @@ function psResponder(texto) {
     const pontos = pisPontos(turno.dica);
     ps.placar[turno.j] += pontos;
     const quem = ps.jogadores === 2 ? psNomeJogador(turno.j) + ' acertou' : 'Acertou';
-    return psFimRodada(`✅ ${quem}! Era “${item.resposta}”. +${pontos} ponto${pontos > 1 ? 's' : ''}.`, `${quem.replace(/[🟣🟠] /u, '')}! Era ${item.resposta}.`);
+    return psFimRodada(`✅ ${quem}! Era “${item.resposta}”. +${pontos} ponto${pontos > 1 ? 's' : ''}.`, `${quem.replace(/[🟣🟠] /u, '')}! Era ${item.resposta}.`, true);
   }
   psErrou(`❌ “${texto.trim()}” não é a resposta.`);
 }
 
 function psErrou(prefixo) {
-  if (ps.t + 1 >= ps.turnos.length) return psFimRodada(`${prefixo} Acabaram as dicas. Era “${ps.itens[ps.n].resposta}”.`);
+  if (ps.t + 1 >= ps.turnos.length) return psFimRodada(`${prefixo} Acabaram as dicas. ${ps.jogadores === 2 ? 'Ninguém acertou' : 'Você não acertou'} desta vez.`);
   const anterior = ps.turnos[ps.t];
   ps.t++;
   const turno = ps.turnos[ps.t];
@@ -119,12 +119,13 @@ function psErrou(prefixo) {
   $('ps-resposta').focus({ preventScroll: true });
 }
 
-function psFimRodada(mensagem, fala) {
+// A resposta só aparece para quem acertou. Se ninguém acertou, a palavra não é entregue e volta para a fila de sorteio.
+function psFimRodada(mensagem, fala, acertou = false) {
   ps.acabou = true;
-  psMarcarVisto(ps.itens[ps.n].resposta);
+  if (acertou) psMarcarVisto(ps.itens[ps.n].resposta);
   psAtualizar();
   $('ps-retorno').textContent = mensagem;
-  psFalar(fala ?? `Acabaram as dicas. Era ${ps.itens[ps.n].resposta}.`);
+  psFalar(fala ?? `Acabaram as dicas. ${ps.jogadores === 2 ? 'Ninguém acertou' : 'Você não acertou'} desta vez.`);
   $('ps-form').classList.add('hidden');
   const ultima = ps.n + 1 >= ps.itens.length;
   $('ps-seguir').textContent = ultima ? '🏁 Ver resultado' : 'Próxima rodada →';

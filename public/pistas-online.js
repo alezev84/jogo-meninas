@@ -59,7 +59,11 @@ const PistasOnline = (() => {
     if (msg.tipo === 'erro') { avisar(msg.mensagem); c.enviando = false; if (naPartida()) desenharPartida(c.estado); return; }
     if (msg.tipo !== 'boas_vindas' && msg.tipo !== 'estado') return;
     if (msg.jogo !== 'pistas') { RedeJogos.desconectar(); return falhar('Esse código é de outro jogo.'); }
-    if (msg.tipo === 'boas_vindas') c.eu = msg.jogador;
+    if (msg.tipo === 'boas_vindas') {
+      c.eu = msg.jogador;
+      // conta à sala quais palavras este aparelho já viu, para a sala sortear palavras novas
+      RedeJogos.enviar({ tipo: 'pis_vistas', lista: Dados.ler(PS_CHAVE)?.vistos ?? [] });
+    }
     Object.assign(c, { sala, ocupado: false, aviso: '', anfitriao: msg.anfitriao, conectados: msg.jogadoresConectados ?? [], estado: msg.estado });
     if (msg.estado?.seq !== undefined && msg.estado.seq !== c.vistoSeq) c.enviando = false;
     desenhar();
@@ -123,7 +127,7 @@ const PistasOnline = (() => {
     const quem = nomeDoLado(u.j);
     if (u.tipo === 'acertou') return { tela: `✅ ${quem} acertou! Era “${e.resposta}”. +${u.pontos} ponto${u.pontos > 1 ? 's' : ''}.`, fala: `${quem === 'Você' ? 'Você acertou' : `${quem} acertou`}! Era ${e.resposta}.` };
     const base = u.tipo === 'errou' ? `❌ ${quem}: “${u.texto}” não é a resposta.` : `⏭ ${quem} passou a vez.`;
-    return u.fim ? { tela: `${base} Acabaram as dicas. Era “${e.resposta}”.`, fala: `Acabaram as dicas. Era ${e.resposta}.` } : { tela: base, fala: 'Não é essa.' };
+    return u.fim ? { tela: `${base} Acabaram as dicas. Ninguém acertou desta vez.`, fala: 'Acabaram as dicas. Ninguém acertou.' } : { tela: base, fala: 'Não é essa.' };
   }
 
   function desenharPartida(e) {
@@ -150,6 +154,10 @@ const PistasOnline = (() => {
       li.dataset.aberta = aberta;
       li.dataset.nova = !e.acabou && k === e.turno.dica;
     });
+    if (e.acabou && e.ultimo?.tipo === 'acertou' && c.marcada !== `${e.rodada}-${e.n}`) {   // só as acertadas saem da fila
+      c.marcada = `${e.rodada}-${e.n}`;
+      psMarcarVisto(e.resposta);
+    }
     const { tela, fala } = fraseDoUltimo(e);
     $('ps-retorno').textContent = tela;
     $('ps-form').classList.toggle('hidden', e.acabou || e.turno.j !== lado);
