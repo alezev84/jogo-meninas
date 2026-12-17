@@ -4,6 +4,7 @@ import '../public/regras-arremesso.js';
 import '../public/regras-adedonha.js';
 import '../public/regras-naval.js';
 import '../public/regras-pistas.js';
+import '../public/regras-esconde.js';
 import '../public/banco-pistas.js';
 import { PALAVRAS, PROIBIDAS } from './banco-adedonha.js';
 
@@ -12,6 +13,14 @@ const A = globalThis.RegrasArremesso;
 const D = globalThis.RegrasAdedonha;
 const N = globalThis.RegrasNaval;
 const P = globalThis.RegrasPistas;
+const E = globalThis.RegrasEsconde;
+const MAPA_ESD = E.criarMapa();
+const PONTOS_ESD = E.casas(MAPA_ESD);
+const ESD_CONTAGEM_MS = 8000;
+const ESD_JOGO_MS = 90000;
+const ESD_CENTRO = { x: 14.5, y: 9.5 };
+const ESD_VISAO_ESCONDIDO = { ...E.VISAO, alcance: 5.5, fov: Math.PI * 2, perto: 99 };   // quem se esconde enxerga em volta
+const ESD_TEMPO_DE_VER = 0.45;   // segundos à vista até ser achado (modo "só de ver")
 const BANCO_AD = D.adMontarBanco(PALAVRAS, PROIBIDAS);
 const JOGOS_CARTAS = ['maumau', 'pif'];
 
@@ -85,6 +94,8 @@ export class SalaDO {
     this.jogo = 'linha4';
     this.maxJogadores = MAX_JOGADORES_PADRAO;
     this.estado = criarEstadoLiga4();
+    this.pos = {};   // esconde-esconde: posições ao vivo (não salvas; os aparelhos mandam de novo)
+    this.ultSnap = 0;
 
     // A sala hiberna quando fica parada e perde a memória: ao acordar, relê o que foi salvo.
     ctx.blockConcurrencyWhile(async () => {
@@ -185,6 +196,7 @@ export class SalaDO {
       estado: this.estado,
       relogio: this.relogio(),
       jogadoresConectados: this.jogadoresConectados(),
+      ...(this.jogo === 'esconde' ? this.esdExtra() : {}),
       ...(this.jogo === 'adedonha' ? { resta: Math.max(0, (this.estado.prazo ?? 0) - Date.now()) } : {}),
       ...extra,
     };
@@ -372,6 +384,7 @@ export class SalaDO {
   // O alarme acorda a sala quando o tempo de quem está na vez acaba, mesmo hibernada.
   async alarm() {
     if (this.jogo === 'adedonha') return this.alarmeAdedonha();
+    if (this.jogo === 'esconde') return this.alarmeEsconde();
     const e = this.estado;
     if (this.jogo !== 'xadrez' || e.fase !== 'jogando' || !e.tempoMs) return;
     const vez = e.lances.length % 2 ? 'b' : 'w';
@@ -851,6 +864,155 @@ export class SalaDO {
     this.broadcast(this.payloadSala());
   }
 
+  /* ---------- Esconde-esconde online ----------
+     Cada aparelho anda sozinho (resposta imediata) e manda a posição ~8x por segundo. A sala confere o movimento,
+     decide quem viu quem e só devolve a cada jogador o que ele pode enxergar. */
+  esdAgora() {   // atualiza a fase pelo relógio; devolve { fase, t } (t = segundos até a próxima fase)
+    const e = this.estado, agora = Date.now();
+    if (e.fase === 'contagem' || e.fase === 'jogando') {
+      if (agora >= e.fimEm) this.esdEncerrar('tempo');
+      else e.fase = agora >= e.jogoDesde ? 'jogando' : 'contagem';
+    }
+    const t = e.fase === 'contagem' ? (e.jogoDesde - agora) / 1000 : e.fase === 'jogando' ? (e.fimEm - agora) / 1000 : 0;
+    return { fase: e.fase, t: Math.max(0, Math.round(t * 10) / 10) };
+  }
+
+  esdExtra() { return this.estado.fase === 'contagem' || this.estado.fase === 'jogando' ? this.esdAgora() : { t: 0 }; }
+
+  esdEncerrar(motivo) {
+    const e = this.estado;
+    if (e.fase === 'fim') return;
+    Object.assign(e, { fase: 'fim', motivo, vencedor: motivo === 'todos' ? 'procurador' : motivo === 'tempo' ? 'escondidos' : null });
+    this.ctx.storage.deleteAlarm();
+    this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
+  async alarmeEsconde() {
+    const e = this.estado;
+    if (e.fase !== 'contagem' && e.fase !== 'jogando') return;
+    this.esdAgora();
+    if (e.fase !== 'fim') await this.ctx.storage.setAlarm(e.fimEm);
+  }
+
+  aoSairEsconde() {
+    const e = this.estado;
+    if (e.fase !== 'contagem' && e.fase !== 'jogando') return;
+    const aqui = this.jogadoresConectados().map(j => j.jogador);
+    const sobraram = e.jogadores.filter(j => j !== e.procurador && !e.achados.includes(j) && aqui.includes(j));
+    if (!aqui.includes(e.procurador) || !sobraram.length) this.esdEncerrar('saiu');
+  }
+
+  esdAchar(alvo) {
+    const e = this.estado;
+    if (e.achados.includes(alvo)) return;
+    e.achados.push(alvo);
+    if (this.pos[alvo]) this.pos[alvo].vis = 0;
+    const faltam = e.jogadores.filter(j => j !== e.procurador && !e.achados.includes(j));
+    if (!faltam.length) return this.esdEncerrar('todos');
+    this.salvar();
+    this.broadcast(this.payloadSala());
+  }
+
+  async tratarMensagemEsconde(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    const e = this.estado;
+
+    if (msg?.tipo === 'esd_iniciar') {
+      const recomeco = e.fase === 'fim';
+      if (e.fase === 'contagem' || e.fase === 'jogando') return;
+      if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      const ids = this.jogadoresConectados().map(j => j.jogador);
+      if (ids.length < 2) return erro('Espere mais alguém entrar na sala.');
+      const rodada = (e.rodada || 0) + 1, agora = Date.now();
+      const procurador = ids[(rodada - 1) % ids.length];   // a cada rodada outra pessoa procura
+      const captura = (recomeco ? e.captura : msg.captura) === 'toque' ? 'toque' : 'ver';
+      this.pos = { [procurador]: { ...ESD_CENTRO, ang: Math.PI / 2, t: agora, vis: 0 } };
+      const usados = [ESD_CENTRO];
+      for (const j of ids.filter(i => i !== procurador)) {
+        let p, tentativas = 0;
+        do { p = PONTOS_ESD.livres[Math.floor(Math.random() * PONTOS_ESD.livres.length)]; tentativas++; }
+        while (tentativas < 60 && usados.some(u => Math.hypot(u.x - p.x, u.y - p.y) < (u === ESD_CENTRO ? 6 : 2.5)));
+        usados.push(p);
+        this.pos[j] = { x: p.x, y: p.y, ang: Math.random() * 6.28, t: agora, vis: 0 };
+      }
+      this.estado = { jogo: 'esconde', fase: 'contagem', rodada, captura, procurador, jogadores: ids, achados: [],
+        inicio: agora, jogoDesde: agora + ESD_CONTAGEM_MS, fimEm: agora + ESD_CONTAGEM_MS + ESD_JOGO_MS, vencedor: null, motivo: null };
+      this.ultSnap = 0;
+      await this.ctx.storage.setAlarm(this.estado.fimEm);
+      await this.salvar();
+      this.broadcast(this.payloadSala());
+      for (const w of this.socketsAtivos()) {   // cada um recebe só o próprio ponto de partida
+        const p = this.pos[this.jogadorDoSocket(w)];
+        if (p) this.enviar(w, { tipo: 'esd_inicio', rodada, x: p.x, y: p.y, ang: p.ang });
+      }
+      return;
+    }
+
+    if (e.fase !== 'contagem' && e.fase !== 'jogando') return;
+    if (!e.jogadores.includes(quem)) return;
+
+    if (msg?.tipo === 'esd_pos') {
+      const { fase } = this.esdAgora();
+      if (fase === 'fim' || e.achados.includes(quem) || (quem === e.procurador && fase === 'contagem')) return this.esdTick();
+      const x = Number(msg.x), y = Number(msg.y), ang = Number(msg.ang), agora = Date.now(), p = this.pos[quem];
+      if (![x, y, ang].every(Number.isFinite)) return;
+      if (p && agora - p.t < 50) return;
+      let nx = x, ny = y;
+      if (p) {   // anda no máximo um pouco mais que a velocidade do jogo; senão a sala segura o jogador no lugar
+        const dt = Math.min(1, (agora - p.t) / 1000), max = 6 * dt + 0.5, d = Math.hypot(x - p.x, y - p.y);
+        if (d > max) { nx = p.x + ((x - p.x) / d) * max; ny = p.y + ((y - p.y) / d) * max; }
+      }
+      if (E.solido(MAPA_ESD, nx, ny)) return;
+      this.pos[quem] = { x: nx, y: ny, ang: ((ang % 6.2832) + 6.2832) % 6.2832, t: agora, vis: p?.vis ?? 0 };
+      return this.esdTick();
+    }
+
+    if (msg?.tipo === 'esd_pegar') {   // modo "tocando nele"
+      if (e.captura !== 'toque' || quem !== e.procurador || this.esdAgora().fase !== 'jogando') return;
+      const alvo = Number(msg.j), a = this.pos[quem], b = this.pos[alvo];
+      if (!a || !b || alvo === quem || !e.jogadores.includes(alvo) || e.achados.includes(alvo)) return;
+      if (E.veAlvo(MAPA_ESD, a, b)) this.esdAchar(alvo);
+      return this.esdTick(true);
+    }
+  }
+
+  // No máximo ~10 vezes por segundo: conta quem foi visto e manda a cada um o que ele enxerga.
+  esdTick(forcar = false) {
+    const e = this.estado, agora = Date.now();
+    if (!forcar && agora - this.ultSnap < 90) return;
+    const dt = Math.min(0.3, (agora - (this.ultSnap || agora - 100)) / 1000);
+    this.ultSnap = agora;
+    const { fase, t } = this.esdAgora();
+    if (fase === 'fim') return;
+    const proc = this.pos[e.procurador];
+    if (fase === 'jogando' && e.captura === 'ver' && proc) {
+      for (const j of e.jogadores) {
+        const p = this.pos[j];
+        if (j === e.procurador || e.achados.includes(j) || !p) continue;
+        if (E.veAlvo(MAPA_ESD, proc, p)) p.vis = (p.vis || 0) + dt; else p.vis = Math.max(0, (p.vis || 0) - dt * 2);
+        if (p.vis >= ESD_TEMPO_DE_VER) this.esdAchar(j);
+        if (this.estado.fase === 'fim') return;
+      }
+    }
+    for (const ws of this.socketsAtivos()) {
+      const eu = this.jogadorDoSocket(ws), meu = this.pos[eu], jogando = e.jogadores.includes(eu);
+      const lista = [];
+      for (const j of e.jogadores) {
+        if (j === eu) continue;
+        const p = this.pos[j];
+        if (!p) continue;
+        let ve;
+        if (!jogando || e.achados.includes(eu) || e.achados.includes(j)) ve = true;   // espectadores e quem já foi achado veem tudo
+        else if (!meu) ve = false;
+        else if (eu === e.procurador) ve = fase === 'jogando' && E.veAlvo(MAPA_ESD, meu, p);
+        else ve = E.veAlvo(MAPA_ESD, meu, p, ESD_VISAO_ESCONDIDO);
+        lista.push(ve ? { j, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, a: Math.round(p.ang * 100) / 100 } : { j });
+      }
+      this.enviar(ws, { tipo: 'esd', fase, t, p: lista });
+    }
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -874,6 +1036,8 @@ export class SalaDO {
 
     if (this.jogo === 'pistas') return this.tratarMensagemPistas(ws, quem, msg);
 
+    if (this.jogo === 'esconde') return this.tratarMensagemEsconde(ws, quem, msg);
+
     if (JOGOS_CORRIDA.includes(this.jogo)) return this.tratarMensagemCorrida(ws, quem, msg);
 
     if (msg?.tipo === 'atualizar_estado_jogo' && this.jogo !== 'linha4') {
@@ -896,6 +1060,7 @@ export class SalaDO {
 
   webSocketClose(ws) {
     try { ws.close(); } catch {}
+    if (this.jogo === 'esconde') this.aoSairEsconde();
     this.broadcast(this.payloadSala());
   }
 

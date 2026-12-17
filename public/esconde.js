@@ -13,6 +13,7 @@ const ESD_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff
 const ESD_COR_VOCE = '#6d3fd1';
 
 let esd = null;   // partida atual
+const esdCapturaAtual = () => (esd?.online ? esd.captura : ESD_AJUSTES.esdCaptura);
 const esdEntrada = { mx: 0, my: 0, teclas: new Set(), mira: -1e9, angMira: 0, giro: 0 };
 
 /* ---------- Desenhos (trocáveis por imagens) ---------- */
@@ -205,7 +206,7 @@ function esdDesenhar() {
 
   // quem aparece: o jogador sempre; os outros só se o jogador (ou o time dele) os enxerga
   const verVoce = voce.papel === 'procurador' ? ESD.VISAO : ESD_VISAO_ESCONDIDO;
-  const visiveis = esd.gente.filter(g => g.eu || (!g.achado && (voce.papel === 'procurador' ? (g.papel === 'escondido' && ESD.veAlvo(mapa, voce, g)) : ESD.veAlvo(mapa, voce, g, { ...ESD.VISAO, ...ESD_VISAO_ESCONDIDO, perto: 99 }))));
+  const visiveis = esd.online ? esd.gente.filter(g => g.eu || (!g.achado && g.visivel)) : esd.gente.filter(g => g.eu || (!g.achado && (voce.papel === 'procurador' ? (g.papel === 'escondido' && ESD.veAlvo(mapa, voce, g)) : ESD.veAlvo(mapa, voce, g, { ...ESD.VISAO, ...ESD_VISAO_ESCONDIDO, perto: 99 }))));
   // cones dos procuradores (só aparecem dentro da luz de quem joga)
   for (const p of esdProcuradores().filter(p => !p.eu && visiveis.includes(p))) {
     const poli = ESD.poligonoVisao(mapa, p, ESD.VISAO.fov, ESD.VISAO.alcance, 24);
@@ -214,14 +215,16 @@ function esdDesenhar() {
   for (const g of [...visiveis].sort((a, b) => a.y - b.y)) {
     const noArbusto = ESD.emArbusto(mapa, g);
     esdPersonagem(c, g.x, g.y, g.ang, g.cor, { procurador: g.papel === 'procurador', alfa: noArbusto && g.eu ? 0.75 : 1 });
-    if (esd.procura && ESD_AJUSTES.esdCaptura === 'toque' && !g.eu && g.papel === 'escondido') { c.strokeStyle = '#ffd84a'; c.lineWidth = 0.07; c.beginPath(); c.arc(g.x, g.y - 0.1, 0.55, 0, 7); c.stroke(); }
+    if (esd.procura && esdCapturaAtual() === 'toque' && !g.eu && g.papel === 'escondido') { c.strokeStyle = '#ffd84a'; c.lineWidth = 0.07; c.beginPath(); c.arc(g.x, g.y - 0.1, 0.55, 0, 7); c.stroke(); }
   }
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (mapa.g[j][i] === ESD.T.ARBUSTO) esdArbusto(c, i, j);
 
   // quem já foi achado fica no lugar, em cinza, com uma etiqueta "👁 1º" (ordem em que foi achado)
   for (const g of esd.gente.filter(g => g.achado && !g.eu)) esdPersonagem(c, g.x, g.y, g.ang, '#9a9aa6', { alfa: 0.8 });
 
-  // escuridão com um "buraco de luz" onde a pessoa enxerga
+  // escuridão com um "buraco de luz" onde a pessoa enxerga (quem já foi achado, no online, vê tudo)
+  const semNevoa = esd.online && esd.voce.achado;
+  if (!semNevoa) {
   const luz = esdLuz(larg, alt, dpr), l = luz.getContext('2d');
   l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, luz.width, luz.height); l.fillStyle = 'rgba(16,12,30,0.78)'; l.fillRect(0, 0, luz.width, luz.height);
   l.setTransform(dpr * T, 0, 0, dpr * T, -camX * dpr * T, -camY * dpr * T); l.globalCompositeOperation = 'destination-out'; l.fillStyle = '#000';
@@ -229,6 +232,7 @@ function esdDesenhar() {
   l.beginPath(); poli.forEach((q, k) => (k ? l.lineTo(q.x, q.y) : l.moveTo(q.x, q.y))); l.closePath(); l.fill();
   l.beginPath(); l.arc(voce.x, voce.y, 1.5, 0, 7); l.fill();   // um pouco de luz em volta de você
   c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(luz, 0, 0);
+  }
   // etiquetas por cima da escuridão, para o placar de achados ficar sempre à vista
   c.setTransform(dpr * T, 0, 0, dpr * T, -camX * dpr * T, -camY * dpr * T);
   for (const g of esd.gente.filter(g => g.achado && !g.eu)) esdEtiqueta(c, g.x, g.y - 0.8, `👁 ${g.ordem}º`);
@@ -293,16 +297,16 @@ $('esd-tela').addEventListener('pointermove', e => {
 });
 // Captura "tocando": toque/clique em quem está à vista (ou Espaço/Enter para o mais perto)
 function esdTocarMelhor(alvo) {
-  if (!esd || esd.fim || !esd.procura || esd.fase !== 'jogo' || ESD_AJUSTES.esdCaptura !== 'toque') return;
-  const alvos = esdEscondidos().filter(g => !g.eu && ESD.veAlvo(esd.mapa, esd.voce, g));
+  if (!esd || esd.fim || !esd.procura || esd.fase !== 'jogo' || esdCapturaAtual() !== 'toque') return;
+  const alvos = esdEscondidos().filter(g => !g.eu && (!esd.online || g.visivel) && ESD.veAlvo(esd.mapa, esd.voce, g));
   const g = alvo ?? alvos.sort((a, b) => Math.hypot(a.x - esd.voce.x, a.y - esd.voce.y) - Math.hypot(b.x - esd.voce.x, b.y - esd.voce.y))[0];
-  if (g) esdAchar(g, esd.voce); else esdAviso('Não tem ninguém à vista para pegar.');
+  if (g && esd.online) EsdOnline.pegar(g); else if (g) esdAchar(g, esd.voce); else esdAviso('Não tem ninguém à vista para pegar.');
 }
 $('esd-tela').addEventListener('pointerdown', e => {
   if (!esd || !esd.cam) return;
   const r = e.currentTarget.getBoundingClientRect(), { camX, camY, T } = esd.cam;
   const x = camX + (e.clientX - r.left) / T, y = camY + (e.clientY - r.top) / T;
-  const g = esdEscondidos().filter(q => !q.eu && ESD.veAlvo(esd.mapa, esd.voce, q)).find(q => Math.hypot(q.x - x, q.y - y) < 0.9);
+  const g = esdEscondidos().filter(q => !q.eu && (!esd.online || q.visivel) && ESD.veAlvo(esd.mapa, esd.voce, q)).find(q => Math.hypot(q.x - x, q.y - y) < 0.9);
   if (g) esdTocarMelhor(g);
 });
 
@@ -311,16 +315,18 @@ function esdParar() {
   esd = null; esdEntrada.teclas.clear(); esdEntrada.mx = esdEntrada.my = 0;
 }
 function esdAjustesTela() {
+  EsdOnline.fechar();
   esdParar();
   $('esd-jogo').classList.add('hidden'); $('esd-ajustes').classList.remove('hidden');
   $('esd-ajustes').replaceChildren(
     escolha(ESD_AJUSTES, 'Você', 'esdPapel', [['procura', 'Procura'], ['esconde', 'Se esconde']]),
     escolha(ESD_AJUSTES, 'Pegar quem você vê', 'esdCaptura', [['ver', 'Só de ver'], ['toque', 'Tocando nele']]),
     el('button', { type: 'button', id: 'esd-comecar', textContent: '▶️ Começar', onclick: esdIniciar }),
+    el('button', { type: 'button', id: 'esd-online', textContent: '🌐 Jogar online com amigos', onclick: () => EsdOnline.abrir() }),
   );
 }
-$('esd-outra').addEventListener('click', esdAjustesTela);
-$('esd-sair').addEventListener('click', esdAjustesTela);
+$('esd-outra').addEventListener('click', () => (esd?.online ? EsdOnline.outra() : esdAjustesTela()));
+$('esd-sair').addEventListener('click', () => (esd?.online || EsdOnline.aberta() ? EsdOnline.sair() : esdAjustesTela()));
 
 JOGOS.esconde = {
   nome: 'Esconde-esconde', icone: '🙈',
@@ -332,5 +338,5 @@ JOGOS.esconde = {
     'Caixas, árvores, arbustos e paredes bloqueiam a visão. Quem já foi achado fica cinza, com a ordem (👁 1º, 2º…).',
   ],
   iniciar() { esdAjustesTela(); },
-  parar() { esdParar(); },
+  parar() { EsdOnline.fechar(); esdParar(); },
 };
