@@ -27,10 +27,17 @@ globalThis.RegrasEsconde = (() => {
   const emArbusto = (m, e) => tipo(m, e.x, e.y) === T.ARBUSTO;
   const difAngulo = (a, b) => { let d = (a - b) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 
-  // Há parede/árvore/caixa entre os dois pontos? (anda em passos curtos)
+  const emArbustoXY = (m, x, y) => tipo(m, x, y) === T.ARBUSTO;
+  // Há parede/árvore/caixa/arbusto entre os dois pontos? (anda em passos curtos)
+  // Arbusto também tapa a visão, exceto: quem olha está dentro dele, ou o alvo está a até 1,6 casa (esconderijo no arbusto).
   function linhaLivre(m, x0, y0, x1, y1) {
     const d = Math.hypot(x1 - x0, y1 - y0), passos = Math.ceil(d / 0.12);
-    for (let k = 1; k < passos; k++) { const f = k / passos; if (solido(m, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f)) return false; }
+    let dentro = emArbustoXY(m, x0, y0);
+    for (let k = 1; k < passos; k++) {
+      const f = k / passos, px = x0 + (x1 - x0) * f, py = y0 + (y1 - y0) * f;
+      if (solido(m, px, py)) return false;
+      if (emArbustoXY(m, px, py)) { if (!dentro && Math.hypot(x1 - px, y1 - py) > 1.6) return false; } else dentro = false;
+    }
     return true;
   }
 
@@ -48,8 +55,13 @@ globalThis.RegrasEsconde = (() => {
     const pts = [], cheio = fov >= Math.PI * 2 - 0.001;
     for (let k = 0; k <= raios; k++) {
       const a = obs.ang - fov / 2 + (fov * k) / raios, cx = Math.cos(a), sy = Math.sin(a);
-      let r = 0;
-      while (r < alcance && !solido(m, obs.x + cx * (r + 0.1), obs.y + sy * (r + 0.1))) r += 0.1;
+      let r = 0, dentro = emArbustoXY(m, obs.x, obs.y);
+      while (r < alcance) {
+        const px = obs.x + cx * (r + 0.1), py = obs.y + sy * (r + 0.1);
+        if (solido(m, px, py)) break;
+        if (emArbustoXY(m, px, py)) { if (!dentro) break; } else dentro = false;
+        r += 0.1;
+      }
       if (r < alcance) r += 0.55;   // acende também a face do obstáculo que bloqueou o raio
       pts.push({ x: obs.x + cx * r, y: obs.y + sy * r });
     }

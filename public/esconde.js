@@ -77,7 +77,7 @@ function esdFinalizar(ganhou, texto) {
 }
 
 function esdAchar(alvo, por) {
-  alvo.achado = true;
+  alvo.achado = true; alvo.ordem = esd.ordem = (esd.ordem ?? 0) + 1;
   const restantes = esdEscondidos().filter(g => !g.eu).length;
   if (alvo.eu) return esdFinalizar(false, `${por.nome === 'Você' ? '' : `${por.nome} `}achou você! Fim de jogo 🏁 (aos ${Math.round(ESD_TEMPOS.esconde - esd.t)} s)`);
   if (esd.procura) {
@@ -218,6 +218,9 @@ function esdDesenhar() {
   }
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (mapa.g[j][i] === ESD.T.ARBUSTO) esdArbusto(c, i, j);
 
+  // quem já foi achado fica no lugar, em cinza, com uma etiqueta "👁 1º" (ordem em que foi achado)
+  for (const g of esd.gente.filter(g => g.achado && !g.eu)) esdPersonagem(c, g.x, g.y, g.ang, '#9a9aa6', { alfa: 0.8 });
+
   // escuridão com um "buraco de luz" onde a pessoa enxerga
   const luz = esdLuz(larg, alt, dpr), l = luz.getContext('2d');
   l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, luz.width, luz.height); l.fillStyle = 'rgba(16,12,30,0.78)'; l.fillRect(0, 0, luz.width, luz.height);
@@ -226,7 +229,17 @@ function esdDesenhar() {
   l.beginPath(); poli.forEach((q, k) => (k ? l.lineTo(q.x, q.y) : l.moveTo(q.x, q.y))); l.closePath(); l.fill();
   l.beginPath(); l.arc(voce.x, voce.y, 1.5, 0, 7); l.fill();   // um pouco de luz em volta de você
   c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(luz, 0, 0);
+  // etiquetas por cima da escuridão, para o placar de achados ficar sempre à vista
+  c.setTransform(dpr * T, 0, 0, dpr * T, -camX * dpr * T, -camY * dpr * T);
+  for (const g of esd.gente.filter(g => g.achado && !g.eu)) esdEtiqueta(c, g.x, g.y - 0.8, `👁 ${g.ordem}º`);
+  c.setTransform(1, 0, 0, 1, 0, 0);
   if (esd.fase === 'contagem' && esd.procura) { c.fillStyle = 'rgba(16,12,30,.6)'; c.fillRect(0, 0, cv.width, cv.height); }
+}
+function esdEtiqueta(c, x, y, texto) {   // pílula com texto (trocável por um sprite de olho)
+  c.font = '700 0.36px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const w = c.measureText(texto).width + 0.3;
+  c.fillStyle = '#241d31dd'; c.beginPath(); c.roundRect(x - w / 2, y - 0.25, w, 0.5, 0.25); c.fill();
+  c.fillStyle = '#fff'; c.fillText(texto, x, y + 0.02);
 }
 let esdLuzCanvas = null;
 function esdLuz(larg, alt, dpr) {
@@ -316,7 +329,7 @@ JOGOS.esconde = {
     'Procurando: os bots se escondem durante a contagem. Depois, ache os 3 antes de acabar o tempo (90 s). Quem você vê por um instante é achado.',
     'Se escondendo: fique longe da luz amarela do procurador. Arbustos escondem você (só te acham bem de perto). Aguente 60 s.',
     'Celular: analógico esquerdo anda, direito vira o corpo (a visão). No computador: W A S D ou setas andam, o mouse (ou Q e E) vira o corpo.',
-    'Caixas, árvores e paredes bloqueiam a visão.',
+    'Caixas, árvores, arbustos e paredes bloqueiam a visão. Quem já foi achado fica cinza, com a ordem (👁 1º, 2º…).',
   ],
   iniciar() { esdAjustesTela(); },
   parar() { esdParar(); },
