@@ -108,10 +108,12 @@ const EsdOnline = (() => {
   function atualizarPosicoes(msg) {
     if (!esd?.online) return;
     if (msg.fase === 'contagem' || msg.fase === 'jogando') { esd.t = msg.t; mudarFase(msg.fase === 'jogando' ? 'jogo' : 'contagem'); }
+    esd.voce.v = msg.meuv ?? 0;
     for (const p of msg.p ?? []) {
       const g = esd.gente.find(x => x.id === p.j);
       if (!g) continue;
-      if (p.x === undefined) { g.visivel = false; continue; }
+      if (p.x === undefined) { g.visivel = false; g.v = 0; continue; }
+      g.v = p.v ?? 0;
       if (!g.visivel) { g.x = p.x; g.y = p.y; g.ang = p.a; }   // acabou de aparecer: sem deslizar de longe
       g.visivel = true; g.alvoX = p.x; g.alvoY = p.y; g.alvoAng = p.a;
     }

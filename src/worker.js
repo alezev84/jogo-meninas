@@ -20,7 +20,7 @@ const ESD_CONTAGEM_MS = 8000;
 const ESD_JOGO_MS = 90000;
 const ESD_CENTRO = { x: 14.5, y: 9.5 };
 const ESD_VISAO_ESCONDIDO = { ...E.VISAO, alcance: 5.5, fov: Math.PI * 2, perto: 99 };   // quem se esconde enxerga em volta
-const ESD_TEMPO_DE_VER = 0.45;   // segundos à vista até ser achado (modo "só de ver")
+const ESD_TEMPO_DE_VER = 0.3;   // segundos à vista até ser achado (modo "só de ver")
 const BANCO_AD = D.adMontarBanco(PALAVRAS, PROIBIDAS);
 const JOGOS_CARTAS = ['maumau', 'pif'];
 
@@ -990,7 +990,7 @@ export class SalaDO {
       for (const j of e.jogadores) {
         const p = this.pos[j];
         if (j === e.procurador || e.achados.includes(j) || !p) continue;
-        if (E.veAlvo(MAPA_ESD, proc, p)) p.vis = (p.vis || 0) + dt; else p.vis = Math.max(0, (p.vis || 0) - dt * 2);
+        if (E.veAlvo(MAPA_ESD, proc, p)) p.vis = (p.vis || 0) + dt; else p.vis = Math.max(0, (p.vis || 0) - dt);
         if (p.vis >= ESD_TEMPO_DE_VER) this.esdAchar(j);
         if (this.estado.fase === 'fim') return;
       }
@@ -1007,9 +1007,10 @@ export class SalaDO {
         else if (!meu) ve = false;
         else if (eu === e.procurador) ve = fase === 'jogando' && E.veAlvo(MAPA_ESD, meu, p);
         else ve = E.veAlvo(MAPA_ESD, meu, p, ESD_VISAO_ESCONDIDO);
-        lista.push(ve ? { j, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, a: Math.round(p.ang * 100) / 100 } : { j });
+        const v = Math.round(Math.min(1, (p.vis || 0) / ESD_TEMPO_DE_VER) * 100) / 100;   // 0 a 1: quanto falta para ser achado
+        lista.push(ve ? { j, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, a: Math.round(p.ang * 100) / 100, ...(v > 0 ? { v } : {}) } : { j });
       }
-      this.enviar(ws, { tipo: 'esd', fase, t, p: lista });
+      this.enviar(ws, { tipo: 'esd', fase, t, p: lista, ...(meu?.vis > 0 && eu !== e.procurador ? { meuv: Math.round(Math.min(1, meu.vis / ESD_TEMPO_DE_VER) * 100) / 100 } : {}) });
     }
   }
 

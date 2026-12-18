@@ -219,6 +219,10 @@ function esdDesenhar() {
   }
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (mapa.g[j][i] === ESD.T.ARBUSTO) esdArbusto(c, i, j);
 
+  // anel que enche enquanto alguém está sendo visto (online): avisa quem procura e quem está sendo visto
+  for (const g of esd.gente) if (g.v > 0 && !g.achado) {
+    c.lineWidth = 0.12; c.strokeStyle = '#ffd23f'; c.beginPath(); c.arc(g.x, g.y, 0.62, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.v); c.stroke();
+  }
   // quem já foi achado fica no lugar, em cinza, com uma etiqueta "👁 1º" (ordem em que foi achado)
   for (const g of esd.gente.filter(g => g.achado && !g.eu)) esdPersonagem(c, g.x, g.y, g.ang, '#9a9aa6', { alfa: 0.8 });
 
