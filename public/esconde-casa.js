@@ -7,7 +7,7 @@
 const CAS_L = 16, CAS_A = 9, CAS_CHAO = 8;   // cada cômodo mede 16 x 9; o chão fica na altura 8
 const CAS_FISICA = { grav: 26, pulo: 9.7, vel: 4.6, velBot: 3.1, aberto: 0.5 };
 const CAS_TEMPOS = { esconder: 30, procurar: 150 };
-const CAS_AJUSTES = { casPapel: 'procura' };
+const CAS_AJUSTES = { casPapel: 'procura', casDicas: 'nao' };   // sem dicas: nada marca os esconderijos, só o botão que aparece perto deles
 const CAS_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff' }, { nome: 'Lia', cor: '#2fa84f' }];
 /* Casa em fila: Banheiro — Quarto — Sala — Cozinha — Quintal. Cada porta liga ao cômodo vizinho.
    `tipo` escolhe o desenho do móvel em casMovel; `fundo` = não dá para subir; esconderijo `y` = altura dos pés. */
@@ -131,6 +131,7 @@ function casAviso(t) { if (cas) cas.aviso = t; $('cas-status').textContent = t; 
 const casProcurador = () => cas.gente.find(g => g.papel === 'procurador');
 const casEscondidos = () => cas.gente.filter(g => g.papel === 'escondido');
 const casVivos = () => casEscondidos().filter(g => !g.salvo && !g.achado);
+const casDica = e => (CAS_AJUSTES.casDicas === 'sim' ? e.nome : 'aqui');
 const casNome = id => CAS_TODOS_ESCONDERIJOS.find(e => e.id === id)?.nome ?? '';
 
 const casVizinho = (de, ate) => CAS_ORDEM[CAS_ORDEM.indexOf(de) + Math.sign(CAS_ORDEM.indexOf(ate) - CAS_ORDEM.indexOf(de))];
@@ -167,7 +168,7 @@ function casAcaoAtual() {
   if (v.papel === 'escondido') {
     if (v.esconde) return { rotulo: '🚪 Sair do esconderijo', fazer: () => { v.esconde = null; casAviso('Você saiu do esconderijo.'); } };
     const e = casPerto(v);
-    if (e && !casOcupante(v.comodo, e.id)) return { rotulo: `🙈 Esconder: ${e.nome}`, fazer: () => { v.esconde = e.id; v.x = e.x; casAviso(`Escondido: ${e.nome}. Fique quietinho!`); } };
+    if (e && !casOcupante(v.comodo, e.id)) return { rotulo: `🙈 Esconder ${casDica(e)}`, fazer: () => { v.esconde = e.id; v.x = e.x; casAviso(`Escondido: ${e.nome}. Fique quietinho!`); } };
     const porta = casPorta(v);
     if (porta) return { rotulo: `🚪 Ir para ${CAS_COMODOS[porta.para].nome}`, fazer: () => casIrPara(v, porta.para) };
     return null;
@@ -175,7 +176,7 @@ function casAcaoAtual() {
   if (cas.confirmar) { const h = cas.confirmar.h; return { rotulo: `✋ Achei ${h.nome}!`, fazer: () => { casAchar(h, v); cas.confirmar = null; } }; }
   if (cas.verificando) return null;
   const e = casPerto(v);
-  if (e) return { rotulo: `🔍 Olhar: ${e.nome}`, fazer: () => { cas.verificando = { e, comodo: v.comodo, t: 0, dur: e.esforco }; casAviso(`Olhando ${e.nome.toLowerCase()}…`); } };
+  if (e) return { rotulo: `🔍 Olhar ${casDica(e)}`, fazer: () => { cas.verificando = { e, comodo: v.comodo, t: 0, dur: e.esforco }; casAviso(CAS_AJUSTES.casDicas === 'sim' ? `Olhando ${e.nome.toLowerCase()}…` : 'Olhando…'); } };
   const porta = casPorta(v);
   if (porta) return { rotulo: `🚪 Ir para ${CAS_COMODOS[porta.para].nome}`, fazer: () => casIrPara(v, porta.para) };
   return null;
@@ -309,9 +310,9 @@ function casDesenhar() {
   for (const e of comodo.esconderijos) {
     const px = e.x, py = CAS_CHAO - e.y - 0.1;
     const vazio = cas.vazios[e.id] > 0, perto = cas.voce.comodo === ver && casPerto(cas.voce)?.id === e.id;
-    c.font = '700 0.5px system-ui'; c.fillStyle = vazio ? '#2fa84f' : perto ? '#ffd23f' : '#241d3199';
-    c.fillText(vazio ? '✔' : cas.procura ? '?' : '🙈', px, py - 2.05);
-    if (perto) { c.strokeStyle = '#ffd23f'; c.lineWidth = 0.07; c.setLineDash([0.25, 0.2]); c.strokeRect(px - 0.85, py - 1.95, 1.7, 2.05); c.setLineDash([]); }
+    const dica = CAS_AJUSTES.casDicas === 'sim';
+    if (vazio || dica) { c.font = '700 0.5px system-ui'; c.fillStyle = vazio ? '#2fa84f' : perto ? '#ffd23f' : '#241d3199'; c.fillText(vazio ? '✔' : cas.procura ? '?' : '🙈', px, py - 2.05); }
+    if (perto && dica) { c.strokeStyle = '#ffd23f'; c.lineWidth = 0.07; c.setLineDash([0.25, 0.2]); c.strokeRect(px - 0.85, py - 1.95, 1.7, 2.05); c.setLineDash([]); }
   }
   // quem aparece: o que está à mostra no cômodo (escondidos só aparecem para si mesmos)
   const lista = cas.gente.filter(g => g.comodo === ver && (!g.esconde || g.eu) && !g.salvo).sort((a, b) => a.y - b.y);
@@ -454,6 +455,7 @@ function casAjustesTela() {
   $('cas-jogo').classList.add('hidden'); $('cas-ajustes').classList.remove('hidden');
   $('cas-ajustes').replaceChildren(
     escolha(CAS_AJUSTES, 'Você será', 'casPapel', [['procura', '🔎 Quem procura'], ['esconde', '🙈 Quem se esconde']]),
+    escolha(CAS_AJUSTES, 'Dicas nos esconderijos', 'casDicas', [['nao', '🕵️ Sem dicas'], ['sim', '💡 Com dicas']]),
     el('button', { type: 'button', id: 'cas-comecar', textContent: '▶️ Começar', onclick: casIniciar }),
   );
 }
