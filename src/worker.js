@@ -14,11 +14,22 @@ const D = globalThis.RegrasAdedonha;
 const N = globalThis.RegrasNaval;
 const P = globalThis.RegrasPistas;
 const E = globalThis.RegrasEsconde;
-const MAPA_ESD = E.criarMapa();
-const PONTOS_ESD = E.casas(MAPA_ESD);
+const MAPAS_ESD = new Map();   // mapas já montados (o mesmo trio tam/dens/seed gera sempre o mesmo mapa)
+function mapaEsd(cfg) {
+  const chave = `${cfg?.tam}|${cfg?.dens}|${cfg?.seed}`;
+  let m = MAPAS_ESD.get(chave);
+  if (!m) {
+    if (MAPAS_ESD.size > 6) MAPAS_ESD.clear();
+    const mapa = E.criarMapa(cfg);
+    m = { mapa, pontos: E.casas(mapa) };
+    MAPAS_ESD.set(chave, m);
+  }
+  return m;
+}
+const ESD_BOT0 = 101;   // robôs da sala usam números de jogador a partir de 101
+const ESD_VEL_BOT = { escondido: 3.0, procurador: 2.9 };
 const ESD_CONTAGEM_MS = 8000;
 const ESD_JOGO_MS = 90000;
-const ESD_CENTRO = { x: 14.5, y: 9.5 };
 const ESD_VISAO_ESCONDIDO = { ...E.VISAO, alcance: 5.5, fov: Math.PI * 2, perto: 99 };   // quem se esconde enxerga em volta
 const ESD_TEMPO_DE_VER = 0.3;   // segundos à vista até ser achado (modo "só de ver")
 const BANCO_AD = D.adMontarBanco(PALAVRAS, PROIBIDAS);
@@ -94,6 +105,7 @@ export class SalaDO {
     this.jogo = 'linha4';
     this.maxJogadores = MAX_JOGADORES_PADRAO;
     this.estado = criarEstadoLiga4();
+    this.ia = {};   // esconde-esconde: cérebro dos robôs
     this.pos = {};   // esconde-esconde: posições ao vivo (não salvas; os aparelhos mandam de novo)
     this.ultSnap = 0;
 
@@ -877,6 +889,8 @@ export class SalaDO {
     return { fase: e.fase, t: Math.max(0, Math.round(t * 10) / 10) };
   }
 
+  mapaEsd() { return mapaEsd(this.estado.mapa); }
+
   esdExtra() { return this.estado.fase === 'contagem' || this.estado.fase === 'jogando' ? this.esdAgora() : { t: 0 }; }
 
   esdEncerrar(motivo) {
@@ -898,7 +912,7 @@ export class SalaDO {
   aoSairEsconde() {
     const e = this.estado;
     if (e.fase !== 'contagem' && e.fase !== 'jogando') return;
-    const aqui = this.jogadoresConectados().map(j => j.jogador);
+    const aqui = [...this.jogadoresConectados().map(j => j.jogador), ...e.jogadores.filter(j => j >= ESD_BOT0)];
     const sobraram = e.jogadores.filter(j => j !== e.procurador && !e.achados.includes(j) && aqui.includes(j));
     if (!aqui.includes(e.procurador) || !sobraram.length) this.esdEncerrar('saiu');
   }
@@ -923,20 +937,29 @@ export class SalaDO {
       if (e.fase === 'contagem' || e.fase === 'jogando') return;
       if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
       const ids = this.jogadoresConectados().map(j => j.jogador);
-      if (ids.length < 2) return erro('Espere mais alguém entrar na sala.');
       const rodada = (e.rodada || 0) + 1, agora = Date.now();
-      const procurador = ids[(rodada - 1) % ids.length];   // a cada rodada outra pessoa procura
-      const captura = (recomeco ? e.captura : msg.captura) === 'toque' ? 'toque' : 'ver';
-      this.pos = { [procurador]: { ...ESD_CENTRO, ang: Math.PI / 2, t: agora, vis: 0 } };
-      const usados = [ESD_CENTRO];
-      for (const j of ids.filter(i => i !== procurador)) {
+      const cfg = recomeco ? e.cfg : { captura: msg.captura === 'toque' ? 'toque' : 'ver', tam: E.TAMANHOS[msg.tam] ? msg.tam : 'medio',
+        dens: E.DENSIDADES[msg.dens] ? msg.dens : 'normal', nbots: Math.max(0, Math.min(2, Number(msg.nbots) || 0)) };
+      const bots = Array.from({ length: cfg.nbots }, (_, k) => ESD_BOT0 + k);
+      const todos = [...ids, ...bots];
+      if (todos.length < 2) return erro('Espere mais alguém entrar na sala (ou coloque robôs).');
+      // quem procura: na 1ª rodada, quem criou a sala; depois, o primeiro que foi achado na rodada anterior (se ninguém foi achado, a vez passa para o próximo)
+      let procurador = todos[0];
+      if (recomeco) procurador = todos.includes(e.achados?.[0]) ? e.achados[0] : todos[(Math.max(0, todos.indexOf(e.procurador)) + 1) % todos.length];
+      const mapaCfg = { tam: cfg.tam, dens: cfg.dens, seed: Math.floor(Math.random() * 1e9) };
+      const { mapa, pontos } = mapaEsd(mapaCfg), centro = mapa.centro;
+      this.pos = { [procurador]: { ...centro, ang: Math.PI / 2, t: agora, vis: 0 } };
+      this.ia = {};
+      const usados = [centro], longe = cfg.tam === 'grande' ? 9 : 6;
+      for (const j of todos.filter(i => i !== procurador)) {
         let p, tentativas = 0;
-        do { p = PONTOS_ESD.livres[Math.floor(Math.random() * PONTOS_ESD.livres.length)]; tentativas++; }
-        while (tentativas < 60 && usados.some(u => Math.hypot(u.x - p.x, u.y - p.y) < (u === ESD_CENTRO ? 6 : 2.5)));
+        do { p = pontos.livres[Math.floor(Math.random() * pontos.livres.length)]; tentativas++; }
+        while (tentativas < 80 && usados.some(u => Math.hypot(u.x - p.x, u.y - p.y) < (u === centro ? longe : 2.5)));
         usados.push(p);
         this.pos[j] = { x: p.x, y: p.y, ang: Math.random() * 6.28, t: agora, vis: 0 };
       }
-      this.estado = { jogo: 'esconde', fase: 'contagem', rodada, captura, procurador, jogadores: ids, achados: [],
+      this.estado = { jogo: 'esconde', fase: 'contagem', rodada, captura: cfg.captura, cfg, mapa: mapaCfg, procurador, jogadores: todos,
+        bots: Object.fromEntries(bots.map((b, k) => [b, `Robô ${k + 1}`])), achados: [],
         inicio: agora, jogoDesde: agora + ESD_CONTAGEM_MS, fimEm: agora + ESD_CONTAGEM_MS + ESD_JOGO_MS, vencedor: null, motivo: null };
       this.ultSnap = 0;
       await this.ctx.storage.setAlarm(this.estado.fimEm);
@@ -963,7 +986,7 @@ export class SalaDO {
         const dt = Math.min(1, (agora - p.t) / 1000), max = 6 * dt + 0.5, d = Math.hypot(x - p.x, y - p.y);
         if (d > max) { nx = p.x + ((x - p.x) / d) * max; ny = p.y + ((y - p.y) / d) * max; }
       }
-      if (E.solido(MAPA_ESD, nx, ny)) return;
+      if (E.solido(this.mapaEsd().mapa, nx, ny)) return;
       this.pos[quem] = { x: nx, y: ny, ang: ((ang % 6.2832) + 6.2832) % 6.2832, t: agora, vis: p?.vis ?? 0 };
       return this.esdTick();
     }
@@ -972,8 +995,62 @@ export class SalaDO {
       if (e.captura !== 'toque' || quem !== e.procurador || this.esdAgora().fase !== 'jogando') return;
       const alvo = Number(msg.j), a = this.pos[quem], b = this.pos[alvo];
       if (!a || !b || alvo === quem || !e.jogadores.includes(alvo) || e.achados.includes(alvo)) return;
-      if (E.veAlvo(MAPA_ESD, a, b)) this.esdAchar(alvo);
+      if (E.veAlvo(this.mapaEsd().mapa, a, b)) this.esdAchar(alvo);
       return this.esdTick(true);
+    }
+  }
+
+  // Robôs da sala: andam a cada atualização (não gastam requisições). Escondidos fogem de quem os vê; o procurador patrulha e persegue.
+  esdBots(dt, fase) {
+    const e = this.estado;
+    if (!e.jogadores?.some(j => j >= ESD_BOT0)) return;
+    this.ia ??= {};
+    const { mapa: M, pontos } = this.mapaEsd(), proc = this.pos[e.procurador];
+    const sorteia = l => l[Math.floor(Math.random() * l.length)];
+    const andar = (p, ia, vel) => {
+      let resta = vel * dt;
+      while (resta > 0 && ia.rota.length) {
+        const a = ia.rota[0], dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
+        if (d < 0.1) { ia.rota.shift(); continue; }
+        const passo = Math.min(resta, d), antes = { x: p.x, y: p.y };
+        E.mover(M, p, (dx / d) * passo, (dy / d) * passo);
+        resta -= passo;
+        p.ang += E.difAngulo(Math.atan2(dy, dx), p.ang) * Math.min(1, dt * 9);
+        if (Math.hypot(p.x - antes.x, p.y - antes.y) < passo * 0.2) { ia.rota = []; break; }   // travou: escolhe outro caminho
+      }
+    };
+    for (const b of e.jogadores.filter(j => j >= ESD_BOT0 && !e.achados.includes(j))) {
+      const p = this.pos[b];
+      if (!p) continue;
+      const ia = (this.ia[b] ??= { rota: [], espera: 0, frio: 0, recalc: 0 });
+      ia.frio = Math.max(0, ia.frio - dt); ia.recalc = Math.max(0, ia.recalc - dt);
+      p.t = Date.now();
+      if (b === e.procurador) {
+        if (fase !== 'jogando') continue;
+        const alvos = e.jogadores.filter(j => j !== b && !e.achados.includes(j) && this.pos[j] && E.veAlvo(M, p, this.pos[j]));
+        if (alvos.length) {   // viu alguém: vai atrás
+          if (ia.recalc <= 0) { ia.rota = E.caminho(M, p, this.pos[alvos[0]]); ia.recalc = 0.4; }
+          andar(p, ia, ESD_VEL_BOT.procurador);
+        } else if (ia.espera > 0) {   // chegou: olha em volta
+          ia.espera -= dt; p.ang += dt * 1.9;
+        } else if (ia.rota.length) andar(p, ia, ESD_VEL_BOT.procurador);
+        else if (ia.chegou) { ia.chegou = false; ia.espera = 0.8 + Math.random() * 0.8; }
+        else {
+          ia.rota = E.caminho(M, p, sorteia(Math.random() < 0.65 ? [...pontos.cantos, ...pontos.arbustos] : pontos.livres));
+          ia.chegou = true;
+        }
+      } else {
+        const vistoPerto = proc && (p.vis || 0) > 0.05 && Math.hypot(proc.x - p.x, proc.y - p.y) < 6;
+        if (fase === 'jogando' && vistoPerto && ia.frio <= 0) {   // foi visto: corre para longe
+          const cand = Array.from({ length: 12 }, () => sorteia([...pontos.arbustos, ...pontos.cantos]));
+          const d = cand.sort((a, c) => Math.hypot(c.x - proc.x, c.y - proc.y) - Math.hypot(a.x - proc.x, a.y - proc.y))[0];
+          ia.rota = E.caminho(M, p, d); ia.frio = 3;
+        } else if (!ia.rota.length && !ia.escondeu) {   // esconde: arbusto ou canto longe do centro
+          const lista = [...pontos.arbustos, ...pontos.cantos].filter(q => Math.hypot(q.x - M.centro.x, q.y - M.centro.y) > (M.w > 35 ? 9 : 6));
+          ia.rota = E.caminho(M, p, sorteia(lista.length ? lista : pontos.livres)); ia.escondeu = true;
+        }
+        andar(p, ia, ESD_VEL_BOT.escondido);
+      }
     }
   }
 
@@ -986,12 +1063,13 @@ export class SalaDO {
     const { fase, t } = this.esdAgora();
     if (fase === 'fim') return;
     const proc = this.pos[e.procurador];
-    if (fase === 'jogando' && e.captura === 'ver' && proc) {
+    this.esdBots(dt, fase);
+    if (fase === 'jogando' && (e.captura === 'ver' || e.procurador >= ESD_BOT0) && proc) {
       for (const j of e.jogadores) {
         const p = this.pos[j];
         if (j === e.procurador || e.achados.includes(j) || !p) continue;
-        if (E.veAlvo(MAPA_ESD, proc, p)) p.vis = (p.vis || 0) + dt; else p.vis = Math.max(0, (p.vis || 0) - dt);
-        if (p.vis >= ESD_TEMPO_DE_VER) this.esdAchar(j);
+        if (E.veAlvo(this.mapaEsd().mapa, proc, p)) p.vis = (p.vis || 0) + dt; else p.vis = Math.max(0, (p.vis || 0) - dt);
+        if (p.vis >= ESD_TEMPO_DE_VER * (e.procurador >= ESD_BOT0 ? 1.5 : 1)) this.esdAchar(j);
         if (this.estado.fase === 'fim') return;
       }
     }
@@ -1005,8 +1083,8 @@ export class SalaDO {
         let ve;
         if (!jogando || e.achados.includes(eu) || e.achados.includes(j)) ve = true;   // espectadores e quem já foi achado veem tudo
         else if (!meu) ve = false;
-        else if (eu === e.procurador) ve = fase === 'jogando' && E.veAlvo(MAPA_ESD, meu, p);
-        else ve = E.veAlvo(MAPA_ESD, meu, p, ESD_VISAO_ESCONDIDO);
+        else if (eu === e.procurador) ve = fase === 'jogando' && E.veAlvo(this.mapaEsd().mapa, meu, p);
+        else ve = E.veAlvo(this.mapaEsd().mapa, meu, p, ESD_VISAO_ESCONDIDO);
         const v = Math.round(Math.min(1, (p.vis || 0) / ESD_TEMPO_DE_VER) * 100) / 100;   // 0 a 1: quanto falta para ser achado
         lista.push(ve ? { j, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, a: Math.round(p.ang * 100) / 100, ...(v > 0 ? { v } : {}) } : { j });
       }

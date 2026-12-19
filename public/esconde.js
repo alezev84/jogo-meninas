@@ -4,11 +4,11 @@
    Para trocar os desenhos por imagens depois, basta alterar as funções esdPersonagem e esdTile (um só lugar). */
 
 const ESD = RegrasEsconde;
-const ESD_AJUSTES = { esdPapel: 'procura', esdCaptura: 'ver' };
+const ESD_AJUSTES = { esdPapel: 'procura', esdCaptura: 'ver', esdTam: 'medio', esdDens: 'normal', esdBots: '0' };
 const ESD_TEMPOS = { contagem: 8, procura: 90, esconde: 60 };
 const ESD_VEL = { jogador: 3.6, escondido: 3.2, procurador: 3.1 };
 const ESD_VISAO_ESCONDIDO = { alcance: 5.5, fov: Math.PI * 2 };   // quem se esconde enxerga em volta, mas perto
-const ESD_PALETA = { chao: '#d9c9a3', chao2: '#d3c29a', parede: '#6b5b73', arvore: '#2f7d4f', copa: '#3fa166', caixa: '#b9824a', caixa2: '#8f5f31', arbusto: '#47a85a', arbusto2: '#2f8a45' };
+const ESD_PALETA = { piso: '#c79f6b', piso2: '#bd9561', telhado: '#a8483c', telhado2: '#8c3a30', chao: '#d9c9a3', chao2: '#d3c29a', parede: '#6b5b73', arvore: '#2f7d4f', copa: '#3fa166', caixa: '#b9824a', caixa2: '#8f5f31', arbusto: '#47a85a', arbusto2: '#2f8a45' };
 const ESD_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff' }, { nome: 'Leo', cor: '#f2a900' }];
 const ESD_COR_VOCE = '#6d3fd1';
 
@@ -28,16 +28,20 @@ function esdPersonagem(c, x, y, ang, cor, { procurador = false, tam = 1, alfa = 
   c.beginPath(); c.arc(-0.07 + ox, -0.32 + oy, 0.03, 0, 7); c.arc(0.07 + ox, -0.32 + oy, 0.03, 0, 7); c.fill();
   c.restore();
 }
-function esdTile(c, t, i, j, tom) {
+function esdTile(c, t, i, j, tom, dentro = false) {
   const P = ESD_PALETA;
   if (t === ESD.T.PAREDE) { c.fillStyle = P.parede; c.fillRect(i, j, 1, 1); c.fillStyle = '#ffffff22'; c.fillRect(i, j, 1, 0.12); return; }
-  c.fillStyle = tom ? P.chao : P.chao2; c.fillRect(i, j, 1, 1);
+  c.fillStyle = dentro ? (tom ? P.piso : P.piso2) : tom ? P.chao : P.chao2; c.fillRect(i, j, 1, 1);
   if (t === ESD.T.CAIXA) {
     c.fillStyle = P.caixa2; c.fillRect(i + 0.06, j + 0.1, 0.88, 0.88); c.fillStyle = P.caixa; c.fillRect(i + 0.06, j + 0.04, 0.88, 0.8);
     c.strokeStyle = P.caixa2; c.lineWidth = 0.05; c.strokeRect(i + 0.14, j + 0.12, 0.72, 0.64); c.beginPath(); c.moveTo(i + 0.14, j + 0.12); c.lineTo(i + 0.86, j + 0.76); c.stroke();
   } else if (t === ESD.T.ARVORE) {
     c.fillStyle = P.arvore; c.beginPath(); c.arc(i + 0.5, j + 0.5, 0.62, 0, 7); c.fill(); c.fillStyle = P.copa; c.beginPath(); c.arc(i + 0.42, j + 0.4, 0.4, 0, 7); c.fill();
   }
+}
+function esdTelhado(c, i, j) {   // telhado de uma casa (tampa o que tem dentro enquanto você está fora)
+  const P = ESD_PALETA; c.fillStyle = (i + j) % 2 ? P.telhado : P.telhado2; c.fillRect(i, j, 1, 1);
+  c.fillStyle = '#ffffff1f'; c.fillRect(i, j, 1, 0.1); c.fillStyle = '#0000001f'; c.fillRect(i, j + 0.9, 1, 0.1);
 }
 function esdArbusto(c, i, j) {   // desenhado por cima de quem está dentro
   const P = ESD_PALETA; c.globalAlpha = 0.9;
@@ -47,17 +51,23 @@ function esdArbusto(c, i, j) {   // desenhado por cima de quem está dentro
 }
 
 /* ---------- Partida ---------- */
+function esdPontoLonge(pontos, centro, d = 6) {
+  let p, k = 0;
+  do p = pontos.livres[Math.floor(Math.random() * pontos.livres.length)]; while (Math.hypot(p.x - centro.x, p.y - centro.y) < d && ++k < 100);
+  return p;
+}
 function esdIniciar() {
-  const mapa = ESD.criarMapa(), pontos = ESD.casas(mapa), papel = ESD_AJUSTES.esdPapel, procura = papel === 'procura';
+  const mapa = ESD.criarMapa({ tam: ESD_AJUSTES.esdTam, dens: ESD_AJUSTES.esdDens, seed: Math.floor(Math.random() * 1e9) }), pontos = ESD.casas(mapa), papel = ESD_AJUSTES.esdPapel, procura = papel === 'procura';
   const sorteia = lista => lista[Math.floor(Math.random() * lista.length)];
   const longe = (p, q, d) => Math.hypot(p.x - q.x, p.y - q.y) >= d;
-  const centro = { x: 14.5, y: 9.5 };
+  const centro = mapa.centro;
   const base = { alvo: null, rota: [], espera: 0, olhar: 0, visto: 0 };
   const escondidos = ESD_BOTS.slice(0, procura ? 3 : 2).map(b => {
     let p; do p = sorteia(pontos.livres); while (!longe(p, centro, 6));
     return { ...base, ...b, x: p.x, y: p.y, ang: Math.random() * 6.28, papel: 'escondido', achado: false };
   });
-  const voce = { ...base, nome: 'Você', cor: ESD_COR_VOCE, x: procura ? centro.x : 5.5, y: procura ? centro.y : 10.5, ang: 0, papel: procura ? 'procurador' : 'escondido', achado: false, eu: true };
+  const ini = procura ? centro : esdPontoLonge(pontos, centro);
+  const voce = { ...base, nome: 'Você', cor: ESD_COR_VOCE, x: ini.x, y: ini.y, ang: 0, papel: procura ? 'procurador' : 'escondido', achado: false, eu: true };
   const bot = procura ? null : { ...base, nome: 'Robô', cor: '#e5484d', x: centro.x, y: centro.y, ang: Math.PI / 2, papel: 'procurador' };
   esd = { mapa, pontos, procura, gente: [voce, ...escondidos, ...(bot ? [bot] : [])], voce, fase: 'contagem', t: ESD_TEMPOS.contagem, total: 0, fim: false, aviso: '', ultimo: performance.now() };
   esd.total = esd.gente.filter(g => g.papel === 'escondido' && !g.eu).length;
@@ -202,7 +212,7 @@ function esdDesenhar() {
   c.fillStyle = '#241d31'; c.fillRect(camX - 1, camY - 1, vw + 2, vh + 2);
 
   const i0 = Math.max(0, Math.floor(camX)), i1 = Math.min(mapa.w - 1, Math.ceil(camX + vw)), j0 = Math.max(0, Math.floor(camY)), j1 = Math.min(mapa.h - 1, Math.ceil(camY + vh));
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) esdTile(c, mapa.g[j][i], i, j, (i + j) % 2);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) esdTile(c, mapa.g[j][i], i, j, (i + j) % 2, mapa.teto[j * mapa.w + i] > 0);
 
   // quem aparece: o jogador sempre; os outros só se o jogador (ou o time dele) os enxerga
   const verVoce = voce.papel === 'procurador' ? ESD.VISAO : ESD_VISAO_ESCONDIDO;
@@ -218,6 +228,9 @@ function esdDesenhar() {
     if (esd.procura && esdCapturaAtual() === 'toque' && !g.eu && g.papel === 'escondido') { c.strokeStyle = '#ffd84a'; c.lineWidth = 0.07; c.beginPath(); c.arc(g.x, g.y - 0.1, 0.55, 0, 7); c.stroke(); }
   }
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (mapa.g[j][i] === ESD.T.ARBUSTO) esdArbusto(c, i, j);
+  // telhados: fechados por fora; ao entrar na casa o telhado some (quem já foi achado, no online, vê por cima)
+  const meuTeto = ESD.tetoEm(mapa, voce.x, voce.y), vePorCima = esd.online && voce.achado;
+  if (!vePorCima) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const t = mapa.teto[j * mapa.w + i]; if (t && t !== meuTeto) esdTelhado(c, i, j); }
 
   // anel que enche enquanto alguém está sendo visto (online): avisa quem procura e quem está sendo visto
   for (const g of esd.gente) if (g.v > 0 && !g.achado) {
@@ -318,6 +331,10 @@ function esdParar() {
   if (esd) cancelAnimationFrame(esd.raf);
   esd = null; esdEntrada.teclas.clear(); esdEntrada.mx = esdEntrada.my = 0;
 }
+const esdOpcoesMapa = () => [
+  escolha(ESD_AJUSTES, 'Mapa', 'esdTam', [['medio', 'Médio'], ['grande', 'Grande']]),
+  escolha(ESD_AJUSTES, 'Objetos no mapa', 'esdDens', [['pouco', 'Poucos'], ['normal', 'Normal'], ['muito', 'Muitos']]),
+];
 function esdAjustesTela() {
   EsdOnline.fechar();
   esdParar();
@@ -325,6 +342,7 @@ function esdAjustesTela() {
   $('esd-ajustes').replaceChildren(
     escolha(ESD_AJUSTES, 'Você', 'esdPapel', [['procura', 'Procura'], ['esconde', 'Se esconde']]),
     escolha(ESD_AJUSTES, 'Pegar quem você vê', 'esdCaptura', [['ver', 'Só de ver'], ['toque', 'Tocando nele']]),
+    ...esdOpcoesMapa(),
     el('button', { type: 'button', id: 'esd-comecar', textContent: '▶️ Começar', onclick: esdIniciar }),
     el('button', { type: 'button', id: 'esd-online', textContent: '🌐 Jogar online com amigos', onclick: () => EsdOnline.abrir() }),
   );
@@ -339,6 +357,7 @@ JOGOS.esconde = {
     'Procurando: os bots se escondem durante a contagem. Depois, ache os 3 antes de acabar o tempo (90 s). Quem você vê por um instante é achado.',
     'Se escondendo: fique longe da luz amarela do procurador. Arbustos escondem você (só te acham bem de perto). Aguente 60 s.',
     'Celular: analógico esquerdo anda, direito vira o corpo (a visão). No computador: W A S D ou setas andam, o mouse (ou Q e E) vira o corpo.',
+    'Casas têm telhado: por fora você não vê dentro. Entre pela porta! Fileiras de caixas têm vãos para se esconder (só se vê de frente).',
     'Caixas, árvores, arbustos e paredes bloqueiam a visão. Quem já foi achado fica cinza, com a ordem (👁 1º, 2º…).',
   ],
   iniciar() { esdAjustesTela(); },

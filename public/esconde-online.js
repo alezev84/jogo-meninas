@@ -5,11 +5,11 @@
 
 const EsdOnline = (() => {
   let c = null;   // sala aberta neste aparelho (null = fechada)
-  const CORES = { 1: '#e5484d', 2: '#0091ff', 3: '#f2a900', 4: '#2fa84f' };
-  const INTERVALO_ENVIO = 110, BATIDA = 600;   // ms: manda se mudou; senão só um sinal de vida
+  const CORES = { 1: '#e5484d', 2: '#0091ff', 3: '#f2a900', 4: '#2fa84f', 101: '#9b59d0', 102: '#e87ea1' };
+  const INTERVALO_ENVIO = 160, BATIDA = 900;   // ms: manda se mudou; senão só um sinal de vida
 
   const botao = (textContent, onclick, extra = {}) => el('button', { type: 'button', textContent, onclick, ...extra });
-  const nomeDe = j => c.conectados.find(x => x.jogador === j)?.nome || `Jogador ${j}`;
+  const nomeDe = j => c.estado?.bots?.[j] || c.conectados.find(x => x.jogador === j)?.nome || `Jogador ${j}`;
 
   function abrir() {
     fechar();
@@ -93,7 +93,7 @@ const EsdOnline = (() => {
     c.pendente = null;
     if (esd?.online && esd.rodada === rodada) return;
     esdParar();
-    const mapa = ESD.criarMapa(), souProc = e.procurador === c.eu;
+    const mapa = ESD.criarMapa(e.mapa), souProc = e.procurador === c.eu;
     const nova = (j, extra = {}) => ({ id: j, nome: j === c.eu ? 'Você' : nomeDe(j), cor: CORES[j] ?? '#888', papel: j === e.procurador ? 'procurador' : 'escondido',
       achado: false, visto: 0, visivel: false, x: 0, y: 0, ang: 0, alvoX: 0, alvoY: 0, alvoAng: 0, ...extra });
     const voce = nova(c.eu, { x, y, ang, eu: true, visivel: true });
@@ -133,6 +133,8 @@ const EsdOnline = (() => {
     else texto = esd.procura ? `Acabou o tempo! Você achou ${achados} de ${escondidos} 🏁` : eu.achado ? `Acabou o tempo! Os escondidos venceram 🏁 (você foi achado em ${eu.ordem}º)` : 'Você não foi achado! 🏆';
     esd.fim = true; esd.fase = 'fim';
     esdAviso(texto);
+    const prox = e.achados[0] ?? null;
+    if (prox !== null) esdAviso(`${texto} Próximo a procurar: ${prox === c.eu ? 'você' : nomeDe(prox)}.`);
     $('esd-outra').textContent = '🔄 Próxima rodada';
     $('esd-outra').classList.remove('hidden');
     $('esd-outra').focus({ preventScroll: true });
@@ -141,7 +143,7 @@ const EsdOnline = (() => {
   /* ---------- ações ---------- */
   function outra() { if (!RedeJogos.enviar({ tipo: 'esd_iniciar' })) avisar('Sem conexão com a sala.'); }
   function pegar(g) { if (!RedeJogos.enviar({ tipo: 'esd_pegar', j: g.id })) esdAviso('Sem conexão: não deu para pegar.'); }
-  function comecar() { if (!RedeJogos.enviar({ tipo: 'esd_iniciar', captura: ESD_AJUSTES.esdCaptura })) avisar('Sem conexão com a sala.'); }
+  function comecar() { if (!RedeJogos.enviar({ tipo: 'esd_iniciar', captura: ESD_AJUSTES.esdCaptura, tam: ESD_AJUSTES.esdTam, dens: ESD_AJUSTES.esdDens, nbots: Number(ESD_AJUSTES.esdBots) })) avisar('Sem conexão com a sala.'); }
 
   /* ---------- laço do jogo (o aparelho manda em si mesmo) ---------- */
   function quadro(agora) {
@@ -192,7 +194,8 @@ const EsdOnline = (() => {
     painel.replaceChildren(
       el('p', { className: 'corrida-sala' }, 'Sala ', el('strong', { textContent: c.sala })),
       el('p', { role: 'status', textContent: dois ? `${c.conectados.map(x => x.nome).join(', ')} na sala.` : 'Passe o código para os amigos entrarem. Esperando…' }),
-      ...(sou ? [escolha(ESD_AJUSTES, 'Pegar quem você vê', 'esdCaptura', [['ver', 'Só de ver'], ['toque', 'Tocando nele']]), botao('▶️ Começar', comecar, { disabled: !dois })]
+      ...(sou ? [escolha(ESD_AJUSTES, 'Pegar quem você vê', 'esdCaptura', [['ver', 'Só de ver'], ['toque', 'Tocando nele']]), ...esdOpcoesMapa(),
+        escolha(ESD_AJUSTES, 'Robôs jogando junto', 'esdBots', [['0', 'Nenhum'], ['1', '1 robô'], ['2', '2 robôs']]), botao('▶️ Começar', comecar)]
         : [el('p', { textContent: 'Quem criou a sala começa a partida. A cada rodada, outra pessoa procura.' })]),
       botao('🚪 Sair da sala', sair),
     );

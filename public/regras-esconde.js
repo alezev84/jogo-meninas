@@ -7,20 +7,83 @@ globalThis.RegrasEsconde = (() => {
   const LARGURA = 30, ALTURA = 20;
   const VISAO = { alcance: 7, fov: Math.PI * 0.56, perto: 0.9, arbusto: 1.5 };   // procurador: ~100° de visão
 
-  function criarMapa() {
-    const g = Array.from({ length: ALTURA }, () => Array(LARGURA).fill(T.CHAO));
-    const bloco = (x, y, w, h, tipo) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) g[j][i] = tipo; };
-    bloco(0, 0, LARGURA, 1, T.PAREDE); bloco(0, ALTURA - 1, LARGURA, 1, T.PAREDE);
-    bloco(0, 0, 1, ALTURA, T.PAREDE); bloco(LARGURA - 1, 0, 1, ALTURA, T.PAREDE);
-    // casa no meio: paredes com 3 portas
-    bloco(11, 7, 8, 1, T.PAREDE); bloco(11, 12, 8, 1, T.PAREDE); bloco(11, 7, 1, 6, T.PAREDE); bloco(18, 7, 1, 6, T.PAREDE);
-    bloco(11, 9, 1, 2, T.CHAO); bloco(18, 9, 1, 2, T.CHAO); bloco(14, 12, 2, 1, T.CHAO);
-    bloco(13, 9, 1, 1, T.CAIXA); bloco(16, 10, 1, 1, T.CAIXA);
-    for (const [x, y] of [[3, 3], [25, 3], [3, 14], [25, 14]]) bloco(x, y, 2, 2, T.ARVORE);
-    for (const [x, y, w, h] of [[6, 2, 2, 2], [22, 6, 2, 2], [6, 9, 2, 2], [24, 10, 2, 2], [9, 16, 3, 2], [19, 16, 3, 2], [14, 2, 3, 1], [27, 16, 1, 2]]) bloco(x, y, w, h, T.ARBUSTO);
-    for (const [x, y] of [[8, 5], [9, 5], [21, 13], [20, 13], [2, 8], [26, 7], [13, 15], [16, 15], [15, 4], [4, 18]]) bloco(x, y, 1, 1, T.CAIXA);
-    return { w: LARGURA, h: ALTURA, g };
+  const TAMANHOS = { medio: [30, 20], grande: [44, 30] };
+  const DENSIDADES = { pouco: 0.6, normal: 1, muito: 1.6 };
+  const rng = seed => () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+  /* Mapa a partir de { tam, dens, seed }: o mesmo trio gera sempre o mesmo mapa (o aparelho e a sala montam iguais).
+     Tem casa central com telhado, cabanas (mapas maiores/mais cheios), árvores, arbustos, caixas e "nichos":
+     fileiras de caixas com vãos de uma casa onde dá para entrar e ficar (só se vê de frente). */
+  function criarMapa(cfg = {}) {
+    const tam = Object.hasOwn(TAMANHOS, cfg.tam) ? cfg.tam : 'medio', dens = Object.hasOwn(DENSIDADES, cfg.dens) ? cfg.dens : 'normal';
+    const seed = Number.isFinite(Number(cfg.seed)) ? Number(cfg.seed) >>> 0 : 1, rand = rng(seed);
+    const [W, H] = TAMANHOS[tam], mult = DENSIDADES[dens], area = (W * H) / 600;
+    const g = Array.from({ length: H }, () => Array(W).fill(T.CHAO)), teto = new Uint8Array(W * H);
+    const bloco = (x, y, w, h, t) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) g[j][i] = t; };
+    const sorteio = (a, b) => a + Math.floor(rand() * (b - a + 1));
+    const livre = (x, y, w, h, margem = 1) => {
+      for (let j = y - margem; j < y + h + margem; j++) for (let i = x - margem; i < x + w + margem; i++) {
+        if (i < 1 || j < 1 || i >= W - 1 || j >= H - 1 || g[j][i] !== T.CHAO || teto[j * W + i]) return false;
+      }
+      return true;
+    };
+    const colocar = (w, h, margem, fazer, tentativas = 40) => {
+      for (let k = 0; k < tentativas; k++) { const x = sorteio(2, W - w - 2), y = sorteio(2, H - h - 2); if (livre(x, y, w, h, margem)) { fazer(x, y); return true; } }
+      return false;
+    };
+    bloco(0, 0, W, 1, T.PAREDE); bloco(0, H - 1, W, 1, T.PAREDE); bloco(0, 0, 1, H, T.PAREDE); bloco(W - 1, 0, 1, H, T.PAREDE);
+
+    let predio = 0;
+    const casa = (x, y, w, h, portas) => {   // paredes, portas (lista de [i, j, comprimento, horizontal]) e telhado só no piso de dentro
+      predio++;
+      bloco(x, y, w, 1, T.PAREDE); bloco(x, y + h - 1, w, 1, T.PAREDE); bloco(x, y, 1, h, T.PAREDE); bloco(x + w - 1, y, 1, h, T.PAREDE);
+      for (let j = y + 1; j < y + h - 1; j++) for (let i = x + 1; i < x + w - 1; i++) teto[j * W + i] = predio;
+      for (const [i, j, n, horiz] of portas) bloco(i, j, horiz ? n : 1, horiz ? 1 : n, T.CHAO);
+    };
+    const x0 = Math.floor(W / 2) - 4, y0 = Math.floor(H / 2) - 3;
+    casa(x0, y0, 8, 6, [[x0, y0 + 2, 2, false], [x0 + 7, y0 + 2, 2, false], [x0 + 3, y0 + 5, 2, true]]);
+    bloco(x0 + 2, y0 + 2, 1, 1, T.CAIXA); bloco(x0 + 5, y0 + 3, 1, 1, T.CAIXA);
+    const centro = { x: x0 + 3.5, y: y0 + 2.5 };
+
+    const cabanas = tam === 'grande' ? Math.round(3 * mult) : dens === 'pouco' ? 0 : dens === 'normal' ? 1 : 2;
+    for (let k = 0; k < cabanas; k++) {
+      colocar(6, 5, 3, (x, y) => {
+        if (Math.hypot(x + 3 - centro.x, y + 2.5 - centro.y) < 9) return;
+        const lado = sorteio(0, 3);
+        casa(x, y, 6, 5, [lado === 0 ? [x, y + 2, 2, false] : lado === 1 ? [x + 5, y + 2, 2, false] : lado === 2 ? [x + 2, y, 2, true] : [x + 2, y + 4, 2, true]]);
+        if (rand() < 0.7) bloco(x + 3, y + 2, 1, 1, T.CAIXA);
+      });
+    }
+    for (let k = 0; k < Math.round(4 * area * mult); k++) colocar(2, 2, 2, (x, y) => bloco(x, y, 2, 2, T.ARVORE));
+    for (let k = 0; k < Math.round(2 * area * mult + 0.4); k++) {   // nichos: fileira da frente com vãos + fileira de trás fechada
+      const horiz = rand() < 0.5, comp = 5;
+      colocar(horiz ? comp : 2, horiz ? 2 : comp, 1, (x, y) => {
+        for (let n = 0; n < comp; n++) {
+          const frente = n % 2 === 0;   // caixa, vão, caixa, vão, caixa
+          if (horiz) { bloco(x + n, y + 1, 1, 1, T.CAIXA); if (frente) bloco(x + n, y, 1, 1, T.CAIXA); }
+          else { bloco(x + 1, y + n, 1, 1, T.CAIXA); if (frente) bloco(x, y + n, 1, 1, T.CAIXA); }
+        }
+      });
+    }
+    for (let k = 0; k < Math.round(8 * area * mult); k++) { const w = sorteio(2, 3), h = sorteio(1, 2); colocar(w, h, 1, (x, y) => bloco(x, y, w, h, T.ARBUSTO), 30); }
+    for (let k = 0; k < Math.round(10 * area * mult); k++) colocar(1, 1, 1, (x, y) => bloco(x, y, 1, 1, T.CAIXA), 30);
+
+    // garante que dá para chegar em todo lugar livre: o que ficou isolado vira caixa
+    const alcancado = new Uint8Array(W * H), fila = [[Math.floor(centro.x), Math.floor(centro.y)]];
+    alcancado[fila[0][1] * W + fila[0][0]] = 1;
+    for (let q = 0; q < fila.length; q++) {
+      const [i, j] = fila[q];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = i + di, b = j + dj;
+        if (a < 0 || b < 0 || a >= W || b >= H || alcancado[b * W + a] || SOLIDO.has(g[b][a])) continue;
+        alcancado[b * W + a] = 1; fila.push([a, b]);
+      }
+    }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (!SOLIDO.has(g[j][i]) && !alcancado[j * W + i]) { g[j][i] = T.CAIXA; teto[j * W + i] = 0; }
+    return { w: W, h: H, g, teto, centro, cfg: { tam, dens, seed } };
   }
+
+  const tetoEm = (m, x, y) => { const i = Math.floor(x), j = Math.floor(y); return i < 0 || j < 0 || i >= m.w || j >= m.h ? 0 : m.teto[j * m.w + i]; };
 
   const tipo = (m, x, y) => { const i = Math.floor(x), j = Math.floor(y); return i < 0 || j < 0 || i >= m.w || j >= m.h ? T.PAREDE : m.g[j][i]; };
   const solido = (m, x, y) => SOLIDO.has(tipo(m, x, y));
@@ -33,9 +96,12 @@ globalThis.RegrasEsconde = (() => {
   function linhaLivre(m, x0, y0, x1, y1) {
     const d = Math.hypot(x1 - x0, y1 - y0), passos = Math.ceil(d / 0.12);
     let dentro = emArbustoXY(m, x0, y0);
+    const meuTeto = tetoEm(m, x0, y0);
     for (let k = 1; k < passos; k++) {
       const f = k / passos, px = x0 + (x1 - x0) * f, py = y0 + (y1 - y0) * f;
       if (solido(m, px, py)) return false;
+      const t = tetoEm(m, px, py);
+      if (t && t !== meuTeto) return false;   // telhado: só se vê o que tem dentro estando dentro
       if (emArbustoXY(m, px, py)) { if (!dentro && Math.hypot(x1 - px, y1 - py) > 1.6) return false; } else dentro = false;
     }
     return true;
@@ -46,6 +112,8 @@ globalThis.RegrasEsconde = (() => {
     const d = Math.hypot(alvo.x - obs.x, alvo.y - obs.y);
     if (d > v.alcance) return false;
     if (emArbusto(m, alvo) && d > v.arbusto) return false;
+    const tAlvo = tetoEm(m, alvo.x, alvo.y);
+    if (tAlvo && tAlvo !== tetoEm(m, obs.x, obs.y)) return false;
     if (d > v.perto && Math.abs(difAngulo(Math.atan2(alvo.y - obs.y, alvo.x - obs.x), obs.ang)) > v.fov / 2) return false;
     return linhaLivre(m, obs.x, obs.y, alvo.x, alvo.y);
   }
@@ -56,9 +124,11 @@ globalThis.RegrasEsconde = (() => {
     for (let k = 0; k <= raios; k++) {
       const a = obs.ang - fov / 2 + (fov * k) / raios, cx = Math.cos(a), sy = Math.sin(a);
       let r = 0, dentro = emArbustoXY(m, obs.x, obs.y);
+      const meuTeto = tetoEm(m, obs.x, obs.y);
       while (r < alcance) {
         const px = obs.x + cx * (r + 0.1), py = obs.y + sy * (r + 0.1);
         if (solido(m, px, py)) break;
+        { const t = tetoEm(m, px, py); if (t && t !== meuTeto) break; }
         if (emArbustoXY(m, px, py)) { if (!dentro) break; } else dentro = false;
         r += 0.1;
       }
@@ -112,5 +182,5 @@ globalThis.RegrasEsconde = (() => {
     return { arbustos, cantos, livres };
   }
 
-  return { T, SOLIDO, LARGURA, ALTURA, VISAO, criarMapa, tipo, solido, emArbusto, difAngulo, linhaLivre, veAlvo, poligonoVisao, mover, caminho, casas };
+  return { T, SOLIDO, LARGURA, ALTURA, TAMANHOS, DENSIDADES, VISAO, criarMapa, tetoEm, tipo, solido, emArbusto, difAngulo, linhaLivre, veAlvo, poligonoVisao, mover, caminho, casas };
 })();
