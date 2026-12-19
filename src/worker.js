@@ -31,6 +31,8 @@ const ESD_VEL_BOT = { escondido: 3.0, procurador: 2.9 };
 const ESD_CONTAGEM_MS = 8000;
 const ESD_JOGO_MS = 90000;
 const ESD_VISAO_ESCONDIDO = { ...E.VISAO, alcance: 5.5, fov: Math.PI * 2, perto: 99 };   // quem se esconde enxerga em volta
+const CAS_ORDEM = ['banheiro', 'quarto', 'sala', 'cozinha', 'quintal'];   // igual a public/esconde-casa.js
+const CAS_CONTAGEM_MS = 30000, CAS_JOGO_MS = 150000, CAS_PIQUE = { c: 'sala', x: 8.6 };
 const ESD_TEMPO_DE_VER = 0.3;   // segundos à vista até ser achado (modo "só de ver")
 const BANCO_AD = D.adMontarBanco(PALAVRAS, PROIBIDAS);
 const JOGOS_CARTAS = ['maumau', 'pif'];
@@ -108,6 +110,8 @@ export class SalaDO {
     this.ia = {};   // esconde-esconde: cérebro dos robôs
     this.pos = {};   // esconde-esconde: posições ao vivo (não salvas; os aparelhos mandam de novo)
     this.ultSnap = 0;
+    this.olhando = null;   // casa: o que o procurador acabou de examinar
+    this.acordou = true;   // casa: a sala acabou de (re)acordar; as posições guardadas podem estar velhas
 
     // A sala hiberna quando fica parada e perde a memória: ao acordar, relê o que foi salvo.
     ctx.blockConcurrencyWhile(async () => {
@@ -117,8 +121,8 @@ export class SalaDO {
   }
 
   salvar() {
-    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas } = this;
-    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas });
+    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos });
   }
 
   aplicarConfigSePreciso(params) {
@@ -208,7 +212,7 @@ export class SalaDO {
       estado: this.estado,
       relogio: this.relogio(),
       jogadoresConectados: this.jogadoresConectados(),
-      ...(this.jogo === 'esconde' ? this.esdExtra() : {}),
+      ...(this.jogo === 'esconde' || this.jogo === 'casa' ? this.esdExtra() : {}),
       ...(this.jogo === 'adedonha' ? { resta: Math.max(0, (this.estado.prazo ?? 0) - Date.now()) } : {}),
       ...extra,
     };
@@ -396,7 +400,7 @@ export class SalaDO {
   // O alarme acorda a sala quando o tempo de quem está na vez acaba, mesmo hibernada.
   async alarm() {
     if (this.jogo === 'adedonha') return this.alarmeAdedonha();
-    if (this.jogo === 'esconde') return this.alarmeEsconde();
+    if (this.jogo === 'esconde' || this.jogo === 'casa') return this.alarmeEsconde();
     const e = this.estado;
     if (this.jogo !== 'xadrez' || e.fase !== 'jogando' || !e.tempoMs) return;
     const vez = e.lances.length % 2 ? 'b' : 'w';
@@ -1092,6 +1096,144 @@ export class SalaDO {
     }
   }
 
+  /* ---------- Esconde na casa online (vista lateral) ----------
+     Cada aparelho anda sozinho e manda cômodo/posição (só quando muda). A sala guarda quem está dentro de cada esconderijo,
+     confere os pedidos (olhar, ver, pique) e só mostra a cada um quem está à vista. Fases e relógio reaproveitam esdAgora. */
+  casRestam() {   // escondidos ainda no jogo (nem achados, nem no pique)
+    const e = this.estado;
+    return e.jogadores.filter(j => j !== e.procurador && !e.achados.includes(j) && !e.salvos.includes(j));
+  }
+
+  casElegivel(j) { return this.casRestam().includes(j); }
+
+  casFim(motivo = 'todos') { this.esdEncerrar(motivo); }
+
+  casAchar(alvo) {
+    const e = this.estado;
+    if (!this.casElegivel(alvo)) return;
+    e.achados.push(alvo);
+    if (this.pos[alvo]) this.pos[alvo].esc = null;
+    if (!this.casRestam().length) return this.casFim('todos');
+    this.salvar();
+    this.broadcast(this.payloadSala());
+    this.casTick(true);
+  }
+
+  casSalvar(j) {
+    const e = this.estado;
+    if (!this.casElegivel(j)) return;
+    e.salvos.push(j);
+    if (!this.casRestam().length) return this.casFim('todos');
+    this.salvar();
+    this.broadcast(this.payloadSala());
+    this.casTick(true);
+  }
+
+  aoSairCasa() {
+    const e = this.estado;
+    if (e.fase !== 'contagem' && e.fase !== 'jogando') return;
+    const aqui = this.jogadoresConectados().map(j => j.jogador);
+    if (!aqui.includes(e.procurador) || !this.casRestam().some(j => aqui.includes(j))) this.esdEncerrar('saiu');
+  }
+
+  async tratarMensagemCasa(ws, quem, msg) {
+    const erro = mensagem => this.enviar(ws, { tipo: 'erro', mensagem });
+    const e = this.estado;
+
+    if (msg?.tipo === 'cas_iniciar') {
+      const recomeco = e.fase === 'fim';
+      if (e.fase === 'contagem' || e.fase === 'jogando') return;
+      if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
+      const ids = this.jogadoresConectados().map(j => j.jogador);
+      if (ids.length < 2) return erro('Espere mais alguém entrar na sala.');
+      const rodada = (e.rodada || 0) + 1, agora = Date.now();
+      // quem procura: na 1ª rodada, quem criou a sala; depois, o primeiro que foi achado (se ninguém foi achado, passa para o próximo)
+      let procurador = ids[0];
+      if (recomeco) procurador = ids.includes(e.achados?.[0]) ? e.achados[0] : ids[(Math.max(0, ids.indexOf(e.procurador)) + 1) % ids.length];
+      this.pos = Object.fromEntries(ids.map((j, k) => [j, { c: 'sala', x: 4 + 2.5 * k, y: 8, f: 1, esc: null, t: agora }]));
+      this.estado = { jogo: 'casa', fase: 'contagem', rodada, procurador, jogadores: ids, achados: [], salvos: [],
+        inicio: agora, jogoDesde: agora + CAS_CONTAGEM_MS, fimEm: agora + CAS_CONTAGEM_MS + CAS_JOGO_MS, vencedor: null, motivo: null };
+      this.ultSnap = 0; this.olhando = null;
+      await this.ctx.storage.setAlarm(this.estado.fimEm);
+      await this.salvar();
+      this.broadcast(this.payloadSala());
+      return this.casTick(true);
+    }
+
+    if (e.fase !== 'contagem' && e.fase !== 'jogando') return;
+    if (!e.jogadores.includes(quem)) return;
+    const { fase } = this.esdAgora();
+    if (fase === 'fim') return;
+    const p = this.pos[quem];
+        if (!p) return;
+
+    if (msg?.tipo === 'cas_pos') {
+      const x = Number(msg.x), y = Number(msg.y);
+      if (!CAS_ORDEM.includes(msg.c) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (p.esc || e.achados.includes(quem) || e.salvos.includes(quem) || (quem === e.procurador && fase === 'contagem')) return;
+      Object.assign(p, { c: msg.c, x: Math.max(0, Math.min(16, x)), y: Math.max(0, Math.min(9, y)), f: msg.f < 0 ? -1 : 1, t: Date.now() });
+      return this.casTick();
+    }
+
+    if (msg?.tipo === 'cas_esc') {   // entrar (id) ou sair (null) de um esconderijo
+      if (quem === e.procurador || !this.casElegivel(quem)) return;
+      if (msg.id === null) { p.esc = null; this.salvar(); return this.casTick(true); }
+      const id = String(msg.id).slice(0, 24);
+      if (this.casRestam().some(j => j !== quem && this.pos[j]?.esc === id && this.pos[j]?.c === p.c)) { p.esc = null; return this.enviar(ws, { tipo: 'cas_esc_nao' }); }
+      p.esc = id;
+      this.salvar();
+      return this.casTick(true);
+    }
+
+    if (quem !== e.procurador || fase !== 'jogando') {
+      if (msg?.tipo === 'cas_pique' && this.casElegivel(quem) && !p.esc && p.c === CAS_PIQUE.c && Math.abs(p.x - CAS_PIQUE.x) < 1.8) this.casSalvar(quem);
+      return;
+    }
+    const proc = p;
+
+    if (msg?.tipo === 'cas_olhar') {   // o procurador examina um esconderijo
+      if (!CAS_ORDEM.includes(msg.c)) return;
+      const id = String(msg.id).slice(0, 24);
+      const j = this.casRestam().find(k => this.pos[k]?.esc === id && this.pos[k]?.c === msg.c) ?? 0;
+      this.olhando = j ? { j, ate: Date.now() + 8000 } : null;
+      return this.enviar(ws, { tipo: 'cas_olhar_res', c: msg.c, id, j });
+    }
+
+    if (msg?.tipo === 'cas_achei') {
+      const j = Number(msg.j);
+      if (this.olhando?.j === j && Date.now() < this.olhando.ate && this.pos[j]?.esc) this.casAchar(j);
+      return;
+    }
+
+    if (msg?.tipo === 'cas_ver') {   // viu alguém à vista no mesmo cômodo
+      const j = Number(msg.j), a = this.pos[j];
+      if (a && this.casElegivel(j) && !a.esc && a.c === proc.c) this.casAchar(j);
+    }
+  }
+
+  // No máximo ~11 vezes por segundo: manda a cada um só quem ele pode ver (escondidos em esconderijo somem para quem ainda procura/esconde).
+  casTick(forcar = false) {
+    const e = this.estado, agora = Date.now();
+    if (!forcar && agora - this.ultSnap < 90) return;
+    this.ultSnap = agora;
+    const { fase, t } = this.esdAgora();
+    if (fase === 'fim') return;
+    for (const ws of this.socketsAtivos()) {
+      const eu = this.jogadorDoSocket(ws), jogando = e.jogadores.includes(eu);
+      const espectador = !jogando || e.achados.includes(eu) || e.salvos.includes(eu);
+      const lista = [];
+      if (!(eu === e.procurador && fase === 'contagem')) {   // quem procura fica de olhos fechados na contagem
+        for (const j of e.jogadores) {
+          const p = this.pos[j];
+          if (j === eu || !p || e.salvos.includes(j)) continue;
+          if (p.esc && !espectador) continue;
+          lista.push({ j, c: p.c, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, f: p.f, ...(p.esc && espectador ? { h: p.esc } : {}) });
+        }
+      }
+      this.enviar(ws, { tipo: 'cas', fase, t, p: lista });
+    }
+  }
+
   webSocketMessage(ws, message) {
     let msg;
     try {
@@ -1117,6 +1259,8 @@ export class SalaDO {
 
     if (this.jogo === 'esconde') return this.tratarMensagemEsconde(ws, quem, msg);
 
+    if (this.jogo === 'casa') return this.tratarMensagemCasa(ws, quem, msg);
+
     if (JOGOS_CORRIDA.includes(this.jogo)) return this.tratarMensagemCorrida(ws, quem, msg);
 
     if (msg?.tipo === 'atualizar_estado_jogo' && this.jogo !== 'linha4') {
@@ -1140,6 +1284,7 @@ export class SalaDO {
   webSocketClose(ws) {
     try { ws.close(); } catch {}
     if (this.jogo === 'esconde') this.aoSairEsconde();
+    if (this.jogo === 'casa') this.aoSairCasa();
     this.broadcast(this.payloadSala());
   }
 

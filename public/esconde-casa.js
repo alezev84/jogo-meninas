@@ -163,6 +163,7 @@ function casAcao() {
   a.fazer();
 }
 function casAcaoAtual() {
+  if (cas.online) return CasOnline.acao();
   const v = cas.voce;
   if (cas.fase === 'esconder' && cas.procura) return null;
   if (v.papel === 'escondido') {
@@ -230,7 +231,8 @@ function casBotProcurador(s, dt) {
   }
   s.plano.tempo -= dt;
   const { alvo } = s.plano;
-  if (casRotaAte(s, alvo.comodo, alvo.x, dt)) { cas.verificando = { e: alvo, comodo: alvo.comodo, t: 0, dur: alvo.esforco + 0.4 }; s.plano = null; }
+  if (casRotaAte(s, alvo.comodo, alvo.x, dt)) { if (alvo.y > 0) { s.y = CAS_CHAO - alvo.y; s.vy = 0; s.noChao = true; }   // o robô também "sobe" nos móveis altos
+      cas.verificando = { e: alvo, comodo: alvo.comodo, t: 0, dur: alvo.esforco + 0.4 }; s.plano = null; }
 }
 
 /* ---------- Laço do jogo ---------- */
@@ -242,6 +244,7 @@ function casQuadro(agora) {
   cas.raf = requestAnimationFrame(casQuadro);
 }
 function casAtualizar(dt) {
+  if (cas.online) return casAtualizarOnline(dt);
   const v = cas.voce, proc = casProcurador();
   cas.t -= dt;
   if (cas.fase === 'esconder' && cas.t <= 0) { cas.fase = 'procurar'; cas.t = CAS_TEMPOS.procurar; casAviso(cas.procura ? 'Pode procurar! Chegue perto de um esconderijo e toque em Olhar.' : 'Lá vem o procurador! Fique escondido ou corra para o pique 🏁.'); }
@@ -315,7 +318,7 @@ function casDesenhar() {
     if (perto && dica) { c.strokeStyle = '#ffd23f'; c.lineWidth = 0.07; c.setLineDash([0.25, 0.2]); c.strokeRect(px - 0.85, py - 1.95, 1.7, 2.05); c.setLineDash([]); }
   }
   // quem aparece: o que está à mostra no cômodo (escondidos só aparecem para si mesmos)
-  const lista = cas.gente.filter(g => g.comodo === ver && (!g.esconde || g.eu) && !g.salvo).sort((a, b) => a.y - b.y);
+  const lista = cas.gente.filter(g => g.comodo === ver && g.visivel !== false && (!g.esconde || g.eu || cas.voce.achado || cas.voce.salvo) && !g.salvo).sort((a, b) => a.y - b.y);
   const usados = [];
   for (const g of lista) {
     const tam = 1.7, cinza = g.achado;
@@ -457,6 +460,7 @@ function casAjustesTela() {
     escolha(CAS_AJUSTES, 'Você será', 'casPapel', [['procura', '🔎 Quem procura'], ['esconde', '🙈 Quem se esconde']]),
     escolha(CAS_AJUSTES, 'Dicas nos esconderijos', 'casDicas', [['nao', '🕵️ Sem dicas'], ['sim', '💡 Com dicas']]),
     el('button', { type: 'button', id: 'cas-comecar', textContent: '▶️ Começar', onclick: casIniciar }),
+    el('button', { type: 'button', id: 'cas-online', textContent: '🌐 Jogar online com amigos', onclick: () => CasOnline.abrir() }),
   );
 }
 
@@ -465,8 +469,8 @@ document.addEventListener('keyup', e => casTecla(e, false));
 casSegurar($('cas-esq'), 'esq'); casSegurar($('cas-dir'), 'dir'); casSegurar($('cas-pulo'), 'pulo');
 $('cas-acao').addEventListener('click', () => { casEntrada.acao = true; });
 $('cas-tela').addEventListener('pointerdown', casToqueNaTela);
-$('cas-outra').addEventListener('click', casAjustesTela);
-$('cas-sair').addEventListener('click', casAjustesTela);
+$('cas-outra').addEventListener('click', () => (cas?.online ? CasOnline.outra() : casAjustesTela()));
+$('cas-sair').addEventListener('click', () => (cas?.online || CasOnline.aberta() ? CasOnline.sair() : casAjustesTela()));
 
 JOGOS.casa = {
   nome: 'Esconde na casa', icone: '🏠',
@@ -478,5 +482,5 @@ JOGOS.casa = {
     'Os botões dos cômodos, no topo, levam você direto para lá.',
   ],
   iniciar() { casAjustesTela(); },
-  parar() { casParar(); },
+  parar() { CasOnline.fechar(); casParar(); },
 };
