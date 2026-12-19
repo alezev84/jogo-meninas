@@ -2,41 +2,92 @@
 /* Esconde-esconde na casa (vista lateral) — protótipo local. 2 cômodos (sala e quarto), 3 esconderijos em cada, um pique.
    Quem procura só precisa VER para achar. Quem está dentro de um esconderijo só é achado se o procurador olhar ali.
    Quem se esconde pode correr até o pique para se salvar (antes de ser visto).
-   Desenhos provisórios feitos em código (emoji + formas): troque em casDesenhar/casMovel por imagens depois. */
+   Desenhos provisórios feitos em código (formas simples): troque em casDesenhar/casMovel por imagens depois. */
 
 const CAS_L = 16, CAS_A = 9, CAS_CHAO = 8;   // cada cômodo mede 16 x 9; o chão fica na altura 8
 const CAS_FISICA = { grav: 26, pulo: 9.7, vel: 4.6, velBot: 3.1, aberto: 0.5 };
-const CAS_TEMPOS = { esconder: 30, procurar: 120 };
+const CAS_TEMPOS = { esconder: 30, procurar: 150 };
 const CAS_AJUSTES = { casPapel: 'procura' };
-const CAS_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff' }];
+const CAS_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff' }, { nome: 'Lia', cor: '#2fa84f' }];
+/* Casa em fila: Banheiro — Quarto — Sala — Cozinha — Quintal. Cada porta liga ao cômodo vizinho.
+   `tipo` escolhe o desenho do móvel em casMovel; `fundo` = não dá para subir; esconderijo `y` = altura dos pés. */
+const CAS_ORDEM = ['banheiro', 'quarto', 'sala', 'cozinha', 'quintal'];
 const CAS_COMODOS = {
-  sala: {
-    nome: 'Sala', icone: '🛋️', parede: '#e9dcc0', faixa: '#d8c49a', chao: '#b98f5a',
-    portas: [{ x: 15, para: 'quarto', chega: 1.9 }],
-    pique: { x: 1.2 },
+  banheiro: {
+    nome: 'Banheiro', icone: '🚿', parede: '#d4eef0', faixa: '#a9d6db', chao: '#9fb7bd',
+    portas: [{ x: 15, para: 'quarto' }],
     moveis: [
-      { x: 2.6, w: 3, top: 1.1, cor: '#b5544b', emoji: '🛋️' },
-      { x: 6, w: 2, top: 2.6, cor: '#8f5f31', emoji: '📚' },
-      { x: 10.2, w: 1.6, top: 5, cor: '#7aa2e8', emoji: '🪟', fundo: true },
+      { tipo: 'banheira', x: 2, w: 4.2, top: 1.3, cor: '#f4f7fa' },
+      { tipo: 'vaso', x: 7.2, w: 1.1, top: 1, cor: '#ffffff' },
+      { tipo: 'armarioB', x: 9.2, w: 2.2, top: 2.2, cor: '#c98f5b' },
+      { tipo: 'cesto', x: 12.2, w: 1.3, top: 1.5, cor: '#d9b06b' },
     ],
     esconderijos: [
-      { id: 'sofa', nome: 'Atrás do sofá', x: 4.1, y: 0, esforco: 0.9 },
-      { id: 'estante', nome: 'Em cima da estante', x: 7, y: 2.6, esforco: 1.2 },
-      { id: 'cortina', nome: 'Atrás da cortina', x: 11, y: 0, esforco: 0.9 },
+      { id: 'banheira', nome: 'Na banheira (cortina)', x: 4.1, y: 0, esforco: 1 },
+      { id: 'pia', nome: 'Debaixo da pia', x: 10.3, y: 0, esforco: 1 },
+      { id: 'cesto', nome: 'Atrás do cesto', x: 12.85, y: 0, esforco: 0.9 },
     ],
   },
   quarto: {
     nome: 'Quarto', icone: '🛏️', parede: '#d9e0f2', faixa: '#b9c4e4', chao: '#a98763',
-    portas: [{ x: 1, para: 'sala', chega: 14.1 }],
+    portas: [{ x: 1, para: 'banheiro' }, { x: 15, para: 'sala' }],
     moveis: [
-      { x: 2.2, w: 3.8, top: 1, cor: '#6c8ad6', emoji: '🛏️' },
-      { x: 6.4, w: 2, top: 2.5, cor: '#9a6b3f', emoji: '🧸' },
-      { x: 10.4, w: 2.8, top: 3.6, cor: '#8a5a33', emoji: '🚪' },
+      { tipo: 'cama', x: 2.6, w: 3.8, top: 1, cor: '#6c8ad6' },
+      { tipo: 'bau', x: 6.6, w: 2, top: 2.5, cor: '#b0793f' },
+      { tipo: 'guarda', x: 10, w: 2.8, top: 3.6, cor: '#8a5a33' },
     ],
     esconderijos: [
-      { id: 'cama', nome: 'Debaixo da cama', x: 4.1, y: 0, esforco: 1 },
-      { id: 'guarda', nome: 'Dentro do guarda-roupa', x: 11.8, y: 0, esforco: 1.4 },
-      { id: 'topo', nome: 'Em cima do guarda-roupa', x: 11.8, y: 3.6, esforco: 1.2 },
+      { id: 'cama', nome: 'Debaixo da cama', x: 4.5, y: 0, esforco: 1 },
+      { id: 'bau', nome: 'Dentro do baú', x: 7.6, y: 2.5, esforco: 1.3 },
+      { id: 'guarda', nome: 'Dentro do guarda-roupa', x: 11.4, y: 0, esforco: 1.4 },
+      { id: 'topo', nome: 'Em cima do guarda-roupa', x: 11.4, y: 3.6, esforco: 1.2 },
+    ],
+  },
+  sala: {
+    nome: 'Sala', icone: '🛋️', parede: '#e9dcc0', faixa: '#d8c49a', chao: '#b98f5a',
+    portas: [{ x: 1, para: 'quarto' }, { x: 15, para: 'cozinha' }],
+    pique: { x: 8.6 },
+    moveis: [
+      { tipo: 'sofa', x: 2.6, w: 3, top: 1.1, cor: '#b5544b' },
+      { tipo: 'estante', x: 5.3, w: 1.8, top: 2.6, cor: '#8f5f31' },
+      { tipo: 'janela', x: 10.6, w: 1.8, top: 5, cor: '#7aa2e8', fundo: true },
+      { tipo: 'planta', x: 13, w: 1, top: 1.3, cor: '#3f9a52' },
+    ],
+    esconderijos: [
+      { id: 'sofa', nome: 'Atrás do sofá', x: 4.1, y: 0, esforco: 0.9 },
+      { id: 'estante', nome: 'Em cima da estante', x: 6.2, y: 2.6, esforco: 1.2 },
+      { id: 'cortina', nome: 'Atrás da cortina', x: 11.5, y: 0, esforco: 0.9 },
+      { id: 'planta', nome: 'Atrás da planta', x: 13.5, y: 0, esforco: 0.9 },
+    ],
+  },
+  cozinha: {
+    nome: 'Cozinha', icone: '🍳', parede: '#f3e4b8', faixa: '#e2cd8a', chao: '#c9a56a',
+    portas: [{ x: 1, para: 'sala' }, { x: 15, para: 'quintal' }],
+    moveis: [
+      { tipo: 'mesa', x: 2.6, w: 3, top: 1.2, cor: '#a8723a' },
+      { tipo: 'geladeira', x: 6.9, w: 1.7, top: 2.9, cor: '#e8eef2' },
+      { tipo: 'bancada', x: 9.6, w: 4.2, top: 1.4, cor: '#c9d3d9' },
+    ],
+    esconderijos: [
+      { id: 'mesa', nome: 'Debaixo da mesa', x: 4.1, y: 0, esforco: 0.9 },
+      { id: 'geladeira', nome: 'Em cima da geladeira', x: 7.75, y: 2.9, esforco: 1.2 },
+      { id: 'atrasgel', nome: 'Atrás da geladeira', x: 7.75, y: 0, esforco: 1 },
+      { id: 'pia', nome: 'Dentro do armário da pia', x: 12.2, y: 0, esforco: 1.3 },
+    ],
+  },
+  quintal: {
+    nome: 'Quintal', icone: '🌳', ceu: true, parede: '#9fd8f2', faixa: '#7ec06a', chao: '#6fae4f',
+    portas: [{ x: 1, para: 'cozinha' }],
+    moveis: [
+      { tipo: 'arbusto', x: 2.8, w: 2.2, top: 1.4, cor: '#2f8f46' },
+      { tipo: 'casinha', x: 7, w: 2.6, top: 1.9, cor: '#c0583b' },
+      { tipo: 'arvore', x: 11.6, w: 2.2, top: 5, cor: '#7a5230', fundo: true },
+    ],
+    esconderijos: [
+      { id: 'arbusto', nome: 'Atrás do arbusto', x: 3.9, y: 0, esforco: 0.9 },
+      { id: 'casinha', nome: 'Dentro da casinha', x: 8.3, y: 0, esforco: 1.2 },
+      { id: 'casinhatopo', nome: 'Em cima da casinha', x: 8.3, y: 1.9, esforco: 1 },
+      { id: 'arvore', nome: 'Atrás da árvore', x: 12.7, y: 0, esforco: 0.9 },
     ],
   },
 };
@@ -67,8 +118,7 @@ function casIniciar() {
   const novo = (nome, cor, extra = {}) => ({ nome, cor, x: 8, y: CAS_CHAO, vy: 0, noChao: true, face: 1, comodo: 'sala', esconde: null, salvo: false, achado: false, visto: 0, ordem: 0, ...extra });
   const voce = novo('Você', '#6d3fd1', { eu: true, papel: procura ? 'procurador' : 'escondido' });
   const bots = procura ? CAS_BOTS.map((b, k) => novo(b.nome, b.cor, { papel: 'escondido', x: 6 + k * 3, plano: null, atraso: 1 + Math.random() * 4, corre: Math.random() < 0.4 }))
-    : [novo(CAS_BOTS[0].nome, CAS_BOTS[0].cor, { papel: 'escondido', x: 10, plano: null, atraso: 1 + Math.random() * 3, corre: Math.random() < 0.4 }),
-      novo('Robô', '#e5484d', { papel: 'procurador', x: 8, ordemBusca: [], plano: null })];
+    : [CAS_BOTS[0], CAS_BOTS[2]].map((b, k) => novo(b.nome, b.cor, { papel: 'escondido', x: 10 + k, plano: null, atraso: 1 + Math.random() * 3, corre: Math.random() < 0.4 })).concat(novo('Robô', '#8a5cf5', { papel: 'procurador', x: 8, ordemBusca: [], plano: null }));
   cas = { voce, gente: [voce, ...bots], procura, fase: 'esconder', t: CAS_TEMPOS.esconder, fim: false, ultimo: performance.now(), verificando: null, confirmar: null, vazios: {}, achados: 0, salvos: 0, tocou: false, cam: 'sala' };
   voce.x = procura ? 8 : 9;
   $('cas-ajustes').classList.add('hidden'); $('cas-jogo').classList.remove('hidden'); $('cas-outra').classList.add('hidden');
@@ -83,12 +133,14 @@ const casEscondidos = () => cas.gente.filter(g => g.papel === 'escondido');
 const casVivos = () => casEscondidos().filter(g => !g.salvo && !g.achado);
 const casNome = id => CAS_TODOS_ESCONDERIJOS.find(e => e.id === id)?.nome ?? '';
 
-function casIrPara(p, comodo) {   // atravessa a porta do cômodo em que está (ou vai direto, pelos botões do topo)
+const casVizinho = (de, ate) => CAS_ORDEM[CAS_ORDEM.indexOf(de) + Math.sign(CAS_ORDEM.indexOf(ate) - CAS_ORDEM.indexOf(de))];
+function casIrPara(p, comodo) {   // vai para o cômodo (vizinho pela porta, ou direto pelos botões do topo) e chega pela porta de volta
   if (p.comodo === comodo) return;
-  const porta = CAS_COMODOS[comodo].portas.find(q => q.para === p.comodo) ?? CAS_COMODOS[comodo].portas[0];
+  const portas = CAS_COMODOS[comodo].portas;
+  const porta = portas.find(q => q.para === casVizinho(comodo, p.comodo)) ?? portas[0];
   p.comodo = comodo; p.x = porta.x + (porta.x > CAS_L / 2 ? -0.9 : 0.9); p.y = CAS_CHAO; p.vy = 0; p.noChao = true;
 }
-function casPorta(p) { return CAS_COMODOS[p.comodo].portas.find(q => Math.abs(q.x - p.x) < 0.9 && p.noChao); }
+function casPorta(p) { return CAS_COMODOS[p.comodo].portas.find(q => Math.abs(q.x - p.x) < 0.95 && p.noChao); }
 function casPerto(p) { return CAS_COMODOS[p.comodo].esconderijos.find(e => Math.abs(e.x - p.x) < 0.9 && Math.abs(casAltura(p) - e.y) < 0.5); }
 const casOcupante = (comodo, id) => cas.gente.find(g => g.papel === 'escondido' && g.esconde === id && g.comodo === comodo && !g.achado);
 
@@ -137,13 +189,13 @@ function casAndarAte(p, xAlvo, dt) {   // anda até x; devolve true ao chegar
   return false;
 }
 function casRotaAte(p, comodo, x, dt) {   // vai até a porta, troca de cômodo e anda até x
-  if (p.comodo !== comodo) { const porta = CAS_COMODOS[p.comodo].portas[0]; if (casAndarAte(p, porta.x, dt)) casIrPara(p, porta.para); return false; }
+  if (p.comodo !== comodo) { const prox = casVizinho(p.comodo, comodo), porta = CAS_COMODOS[p.comodo].portas.find(q => q.para === prox); if (casAndarAte(p, porta.x, dt)) casIrPara(p, prox); return false; }
   return casAndarAte(p, x, dt);
 }
 function casBotEscondido(b, dt) {
   if (b.achado || b.salvo) return;
   if (!b.plano) {   // só esconderijos no chão: os de cima ficam para as pessoas
-    const chao = CAS_TODOS_ESCONDERIJOS.filter(e => e.y === 0);
+    const chao = CAS_TODOS_ESCONDERIJOS.filter(e => e.y === 0 && !casOcupante(e.comodo, e.id));
     b.plano = { alvo: chao[Math.floor(Math.random() * chao.length)], fase: 'ir' };
   }
   b.atraso -= dt;
@@ -169,7 +221,10 @@ function casBotProcurador(s, dt) {
     return;
   }
   if (!s.plano || s.plano.tempo <= 0) {
-    if (!s.ordemBusca.length) s.ordemBusca = [...CAS_TODOS_ESCONDERIJOS].sort(() => Math.random() - 0.5).sort((a, b) => (a.comodo === s.comodo ? -1 : 1) - (b.comodo === s.comodo ? -1 : 1) + (a.y ? 0.5 : 0));
+    if (!s.ordemBusca.length) {
+      const dist = e => Math.abs(CAS_ORDEM.indexOf(e.comodo) - CAS_ORDEM.indexOf(s.comodo));
+      s.ordemBusca = CAS_TODOS_ESCONDERIJOS.map(e => ({ e, k: dist(e) * 3 + Math.random() * 4 })).sort((a, b) => a.k - b.k).map(o => o.e);
+    }
     s.plano = { alvo: s.ordemBusca.shift(), tempo: 25 };
   }
   s.plano.tempo -= dt;
@@ -238,12 +293,17 @@ function casDesenhar() {
   const comodo = CAS_COMODOS[ver];
   c.setTransform(dpr * T, 0, 0, dpr * T, 0, 0);
   c.fillStyle = comodo.parede; c.fillRect(0, 0, CAS_L, CAS_A);
-  c.fillStyle = comodo.faixa; c.fillRect(0, CAS_CHAO - 1.6, CAS_L, 0.25);
+  if (comodo.ceu) { casCirc(c, 13.5, 1.4, 0.8, '#ffe27a'); for (const [nx, ny] of [[3, 1.6], [8, 1.1]]) { casCirc(c, nx, ny, 0.5, '#fff'); casCirc(c, nx + 0.6, ny + 0.1, 0.4, '#fff'); casCirc(c, nx - 0.5, ny + 0.15, 0.35, '#fff'); } c.fillStyle = comodo.faixa; c.fillRect(0, CAS_CHAO - 1.2, CAS_L, 1.2); }
+  else { c.fillStyle = comodo.faixa; c.fillRect(0, CAS_CHAO - 1.6, CAS_L, 0.25); }
   c.fillStyle = comodo.chao; c.fillRect(0, CAS_CHAO, CAS_L, CAS_A - CAS_CHAO);
   c.fillStyle = '#0002'; c.fillRect(0, CAS_CHAO, CAS_L, 0.08);
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const p of comodo.portas) casDesenharPorta(c, p.x);
-  if (comodo.pique) { c.font = '1.1px system-ui'; c.fillText('🏁', comodo.pique.x, CAS_CHAO - 0.7); c.font = '700 0.32px system-ui'; c.fillStyle = '#241d31'; c.fillText('PIQUE', comodo.pique.x, CAS_CHAO + 0.4); }
+  if (comodo.pique) {   // pique: poste com bandeira
+    const px = comodo.pique.x; casRet(c, px - 0.06, CAS_CHAO - 2.2, 0.12, 2.2, '#5f6b73', 0.03);
+    c.fillStyle = '#e5484d'; c.beginPath(); c.moveTo(px + 0.06, CAS_CHAO - 2.2); c.lineTo(px + 1.1, CAS_CHAO - 1.85); c.lineTo(px + 0.06, CAS_CHAO - 1.5); c.fill();
+    c.fillStyle = '#ffffff55'; c.beginPath(); c.ellipse(px, CAS_CHAO + 0.2, 0.9, 0.18, 0, 0, 6.283); c.fill();
+    c.font = '700 0.32px system-ui'; c.fillStyle = '#241d31'; c.fillText('PIQUE', px, CAS_CHAO + 0.55); }
   for (const m of [...comodo.moveis].sort((a, b) => (b.fundo ? 1 : 0) - (a.fundo ? 1 : 0))) casMovel(c, m);
   // marcas dos esconderijos
   for (const e of comodo.esconderijos) {
@@ -255,10 +315,12 @@ function casDesenhar() {
   }
   // quem aparece: o que está à mostra no cômodo (escondidos só aparecem para si mesmos)
   const lista = cas.gente.filter(g => g.comodo === ver && (!g.esconde || g.eu) && !g.salvo).sort((a, b) => a.y - b.y);
+  const usados = [];
   for (const g of lista) {
     const tam = 1.7, cinza = g.achado;
+    const nivel = usados.filter(u => Math.abs(u - g.x) < 1.5).length; usados.push(g.x);
     esdPersonagem(c, g.x, g.y - 0.2 * tam, g.face > 0 ? 0 : Math.PI, cinza ? '#9a9aa6' : g.cor, { procurador: g.papel === 'procurador', tam, alfa: g.esconde ? 0.45 : cinza ? 0.7 : 1 });
-    c.font = '700 0.34px system-ui'; c.fillStyle = '#241d31'; c.fillText(g.achado ? `👁 ${g.ordem}º ${g.nome}` : g.nome, g.x, g.y - 1.45 * 1);
+    c.font = '700 0.34px system-ui'; c.fillStyle = '#241d31'; c.fillText(g.achado ? `👁 ${g.ordem}º ${g.nome}` : g.nome, g.x, g.y - 1.45 - nivel * 0.4);
     if (!g.achado && g.visto > 0) { c.strokeStyle = '#ffd23f'; c.lineWidth = 0.1; c.beginPath(); c.arc(g.x, g.y - 0.7, 0.8, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, g.visto / CAS_FISICA.aberto)); c.stroke(); }
   }
   // barra de "olhando"
@@ -276,11 +338,72 @@ function casDesenharPorta(c, x) {
   c.fillStyle = '#6b4a2b'; c.beginPath(); c.roundRect(x - 0.6, CAS_CHAO - 2.6, 1.2, 2.6, 0.1); c.fill();
   c.fillStyle = '#8a6240'; c.fillRect(x - 0.45, CAS_CHAO - 2.45, 0.9, 2.3); c.fillStyle = '#f1c9a0'; c.beginPath(); c.arc(x + (x > CAS_L / 2 ? -0.28 : 0.28), CAS_CHAO - 1.2, 0.08, 0, 7); c.fill();
 }
-function casMovel(c, m) {   // móvel provisório: retângulo + emoji (trocável por imagem)
-  const y = CAS_CHAO - m.top;
-  c.fillStyle = m.cor; c.beginPath(); c.roundRect(m.x, y, m.w, m.top, 0.15); c.fill();
-  c.fillStyle = '#ffffff2a'; c.fillRect(m.x, y, m.w, 0.14);
-  c.font = `${Math.min(1.5, m.w * 0.6)}px system-ui`; c.fillStyle = '#000'; c.fillText(m.emoji, m.x + m.w / 2, y + Math.min(m.top / 2, 0.9));
+/* Móveis desenhados em código (formas simples). Para usar arte própria, troque o corpo de casMovel por drawImage. */
+function casRet(c, x, y, w, h, cor, r = 0.08) { c.fillStyle = cor; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }
+function casCirc(c, x, y, r, cor) { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); }
+function casMovel(c, m) {
+  const { x, w, top, cor } = m, y = CAS_CHAO - top, base = CAS_CHAO, meio = x + w / 2, sombra = '#00000026', brilho = '#ffffff40';
+  c.save();
+  switch (m.tipo) {
+    case 'sofa':
+      casRet(c, x, y, w, top, cor, 0.25); casRet(c, x + 0.15, y - 0.55, w - 0.3, 0.75, '#c8665c', 0.3);
+      casRet(c, x + 0.2, y + 0.1, w * 0.42, top * 0.55, '#cf7168', 0.18); casRet(c, x + w * 0.52, y + 0.1, w * 0.42, top * 0.55, '#cf7168', 0.18);
+      casRet(c, x + 0.1, base - 0.15, 0.2, 0.15, '#4a2f1d', 0); casRet(c, x + w - 0.3, base - 0.15, 0.2, 0.15, '#4a2f1d', 0); break;
+    case 'estante':
+      casRet(c, x, y, w, top, '#8f5f31', 0.1);
+      for (let k = 0; k < 3; k++) { casRet(c, x + 0.12, y + 0.2 + k * (top - 0.4) / 3, w - 0.24, 0.07, '#5f3c1c', 0); }
+      ['#e5484d', '#0091ff', '#ffd23f', '#2fa84f', '#8a5cf5', '#ff8a3d'].forEach((k, i) => casRet(c, x + 0.2 + (i % 3) * 0.45, y + 0.28 + Math.floor(i / 3) * 0.8 - (i % 2) * 0.05, 0.3, 0.52 - 0.0, k, 0.03)); break;
+    case 'janela':   // janela com cortina
+      casRet(c, x, y - 0.4, w, 2.6, '#cfe8ff', 0.1); casRet(c, x + w / 2 - 0.04, y - 0.4, 0.08, 2.6, '#fff', 0);
+      c.fillStyle = '#e46b8f'; c.beginPath(); c.moveTo(x - 0.35, y - 0.6); c.lineTo(x + 0.55, y - 0.6); c.quadraticCurveTo(x + 0.2, y + 1.2, x + 0.55, base); c.lineTo(x - 0.35, base); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(x + w + 0.35, y - 0.6); c.lineTo(x + w - 0.55, y - 0.6); c.quadraticCurveTo(x + w - 0.2, y + 1.2, x + w - 0.55, base); c.lineTo(x + w + 0.35, base); c.closePath(); c.fill(); break;
+    case 'planta':
+      casRet(c, x + 0.1, base - 0.7, w - 0.2, 0.7, '#c0583b', 0.1);
+      for (const [dx, dy, r] of [[0.5, -1.3, 0.5], [0.15, -1, 0.4], [0.85, -1, 0.4], [0.5, -0.85, 0.45]]) casCirc(c, x + dx, base + dy + 0.2, r, '#3f9a52'); break;
+    case 'cama':
+      casRet(c, x, base - 0.75, w, 0.75, '#6a4a2b', 0.1); casRet(c, x + 0.1, y, w - 0.2, 0.5, '#e9edf7', 0.2);
+      casRet(c, x + 1.3, y - 0.02, w - 1.5, 0.56, cor, 0.2); casRet(c, x + 0.2, y - 0.2, 0.9, 0.38, '#fff', 0.18);
+      casRet(c, x - 0.1, y - 0.8, 0.28, base - y + 0.8, '#6a4a2b', 0.08); casRet(c, x + w - 0.18, y - 0.3, 0.28, base - y + 0.3, '#6a4a2b', 0.08); break;
+    case 'bau':
+      casRet(c, x, y, w, top, cor, 0.14); casRet(c, x, y, w, 0.3, '#8c5c2b', 0.1); casRet(c, x + w / 2 - 0.12, y + 0.35, 0.24, 0.3, '#ffd23f', 0.05);
+      c.fillStyle = sombra; c.fillRect(x, base - 0.1, w, 0.1); break;
+    case 'guarda':
+      casRet(c, x, y, w, top, cor, 0.1); casRet(c, x + 0.15, y + 0.15, w / 2 - 0.2, top - 0.3, '#a06c3c', 0.06); casRet(c, x + w / 2 + 0.05, y + 0.15, w / 2 - 0.2, top - 0.3, '#a06c3c', 0.06);
+      casCirc(c, x + w / 2 - 0.2, y + top / 2, 0.07, '#f1c9a0'); casCirc(c, x + w / 2 + 0.2, y + top / 2, 0.07, '#f1c9a0'); break;
+    case 'mesa':
+      casRet(c, x, y, w, 0.25, cor, 0.08); casRet(c, x + 0.2, y + 0.25, 0.22, top - 0.25, '#7e5328', 0.02); casRet(c, x + w - 0.42, y + 0.25, 0.22, top - 0.25, '#7e5328', 0.02);
+      casCirc(c, x + w * 0.3, y - 0.12, 0.2, '#fff'); casRet(c, x + w * 0.6, y - 0.32, 0.3, 0.32, '#e5484d', 0.06); break;
+    case 'geladeira':
+      casRet(c, x, y, w, top, cor, 0.12); casRet(c, x + 0.05, y + top * 0.35, w - 0.1, 0.05, '#9fb0ba', 0); casRet(c, x + w - 0.3, y + 0.3, 0.07, 0.5, '#7b8a93', 0.03); casRet(c, x + w - 0.3, y + top * 0.35 + 0.25, 0.07, 0.6, '#7b8a93', 0.03); break;
+    case 'bancada':
+      casRet(c, x, y, w, top, '#b8c4cc', 0.06); casRet(c, x - 0.05, y - 0.05, w + 0.1, 0.18, '#8e9ba3', 0.05);
+      for (let k = 0; k < 2; k++) casRet(c, x + 0.2 + k * (w / 2), y + 0.3, w / 2 - 0.4, top - 0.4, '#a5b2bb', 0.05);
+      casRet(c, x + 0.4, y - 0.4, 1.0, 0.35, '#5f6b73', 0.06); casCirc(c, x + w - 0.8, y - 0.15, 0.17, '#ff8a3d'); casCirc(c, x + w - 0.4, y - 0.15, 0.17, '#e5484d'); break;
+    case 'banheira':
+      casRet(c, x, y, w, top, '#f4f7fa', 0.35); casRet(c, x + 0.25, y + 0.15, w - 0.5, 0.3, '#9ed8f0', 0.15);
+      for (let k = 0; k < 4; k++) casCirc(c, x + 0.6 + k * 0.9, y - 0.05 - (k % 2) * 0.2, 0.18, '#ffffffcc'); break;
+    case 'vaso':
+      casRet(c, x + 0.1, y - 0.7, w - 0.2, 0.9, '#fff', 0.15); casRet(c, x, y + 0.1, w + 0.1, 0.4, '#eef2f5', 0.15); casRet(c, x + 0.2, base - 0.5, w - 0.3, 0.5, '#dfe6ea', 0.1); break;
+    case 'armarioB':
+      casRet(c, x, y, w, top, cor, 0.08); casRet(c, x + 0.15, y + 0.15, w / 2 - 0.2, top - 0.3, '#d8a773', 0.05); casRet(c, x + w / 2 + 0.05, y + 0.15, w / 2 - 0.2, top - 0.3, '#d8a773', 0.05);
+      casRet(c, x + w * 0.2, y - 0.6, w * 0.6, 0.6, '#cfeaf2', 0.06); break;
+    case 'cesto':
+      casRet(c, x, y, w, top, cor, 0.2); c.fillStyle = '#00000022'; for (let k = 1; k < 4; k++) c.fillRect(x, y + k * top / 4, w, 0.04);
+      casRet(c, x + 0.1, y - 0.2, w - 0.2, 0.35, '#e46b8f', 0.15); break;
+    case 'arbusto':
+      for (const [dx, dy, r] of [[0.5, 0.7, 0.75], [1.1, 0.6, 0.85], [1.7, 0.7, 0.7]]) casCirc(c, x + dx, base - dy, r, cor);
+      casCirc(c, x + 0.7, base - 1.0, 0.1, '#ff6b8a'); casCirc(c, x + 1.5, base - 1.2, 0.1, '#ffd23f'); break;
+    case 'casinha':
+      casRet(c, x, y + 0.5, w, top - 0.5, cor, 0.06); c.fillStyle = '#7a3a28'; c.beginPath(); c.moveTo(x - 0.2, y + 0.55); c.lineTo(x + w / 2, y - 0.3); c.lineTo(x + w + 0.2, y + 0.55); c.closePath(); c.fill();
+      c.fillStyle = '#2b1d14'; c.beginPath(); c.arc(x + w / 2, base - 0.55, 0.5, Math.PI, 0); c.lineTo(x + w / 2 + 0.5, base); c.lineTo(x + w / 2 - 0.5, base); c.closePath(); c.fill(); break;
+    case 'arvore':
+      casRet(c, x + w / 2 - 0.3, base - 3.2, 0.6, 3.2, '#7a5230', 0.1);
+      for (const [dx, dy, r] of [[0, -4, 1.2], [-0.9, -3.4, 1], [0.9, -3.4, 1], [0, -3.2, 1.1]]) casCirc(c, meio + dx, base + dy, r, '#2f8f46');
+      casCirc(c, meio - 0.5, base - 4.1, 0.12, '#e5484d'); casCirc(c, meio + 0.7, base - 3.5, 0.12, '#e5484d'); break;
+    default: casRet(c, x, y, w, top, cor, 0.1);
+  }
+  if (top > 0 && !m.fundo) { c.fillStyle = brilho; c.fillRect(x + 0.05, y - 0.01, w - 0.1, 0.05); }
+  c.restore();
 }
 
 function casHud() {
@@ -346,11 +469,11 @@ $('cas-sair').addEventListener('click', casAjustesTela);
 JOGOS.casa = {
   nome: 'Esconde na casa', icone: '🏠',
   ajuda: [
-    'Protótipo: sala e quarto, vistos de lado. Cada cômodo tem 3 esconderijos e a sala tem o pique 🏁.',
+    'Protótipo: casa vista de lado com 5 cômodos em fila (banheiro, quarto, sala, cozinha e quintal) e quase 20 esconderijos. O pique 🏁 fica na sala.',
     'Procurando: espere a contagem (30 s). Depois, ande até um esconderijo e toque em Olhar. Se alguém estiver lá, toque em "Achei!". Quem você vê andando por aí é achado na hora.',
     'Se escondendo: chegue perto de um esconderijo e toque em Esconder, ou corra até o pique 🏁 para se salvar. Se o procurador te vir, acabou.',
     'Controles: ◀ ▶ andam, ⬆ pula (suba nos móveis!), o botão grande faz a ação. No computador: A D ou setas andam, W ou espaço pulam, E ou Enter fazem a ação.',
-    'Os botões Sala e Quarto levam você direto para o cômodo.',
+    'Os botões dos cômodos, no topo, levam você direto para lá.',
   ],
   iniciar() { casAjustesTela(); },
   parar() { casParar(); },

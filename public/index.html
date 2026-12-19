@@ -42,8 +42,8 @@ canvas{image-rendering:pixelated}
 /* Esconde-esconde */
 #jogo-casa{--largura:44rem}
 .cas-tela{width:100%;aspect-ratio:16/9;display:block;border-radius:var(--raio);background:#241d31;touch-action:manipulation}
-.cas-comodos{display:flex;gap:var(--e1)}
-.cas-comodos button{flex:1;min-height:44px}
+.cas-comodos{display:flex;flex-wrap:wrap;gap:var(--e1)}
+.cas-comodos button{flex:1 1 28%;min-height:44px;font-size:.85rem;padding:0 4px}
 .cas-comodos button[aria-pressed="true"]{outline:3px solid var(--cor-destaque,#6d3fd1)}
 .cas-barra{display:flex;gap:var(--e1);align-items:stretch}
 .cas-barra button{min-width:56px;min-height:56px;font-size:1.5rem;touch-action:none;user-select:none;-webkit-user-select:none}
