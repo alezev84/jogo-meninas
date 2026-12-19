@@ -40,6 +40,15 @@ canvas{image-rendering:pixelated}
 .confete{position:absolute;top:-1.5rem;left:var(--x);width:.6rem;height:1rem;background:var(--cor);border-radius:2px;animation:confete-cai var(--dur) var(--atraso) linear forwards}
 @keyframes confete-cai{to{transform:translateY(110vh) rotate(var(--giro))}}
 /* Esconde-esconde */
+#jogo-casa{--largura:44rem}
+.cas-tela{width:100%;aspect-ratio:16/9;display:block;border-radius:var(--raio);background:#241d31;touch-action:manipulation}
+.cas-comodos{display:flex;gap:var(--e1)}
+.cas-comodos button{flex:1;min-height:44px}
+.cas-comodos button[aria-pressed="true"]{outline:3px solid var(--cor-destaque,#6d3fd1)}
+.cas-barra{display:flex;gap:var(--e1);align-items:stretch}
+.cas-barra button{min-width:56px;min-height:56px;font-size:1.5rem;touch-action:none;user-select:none;-webkit-user-select:none}
+.cas-barra #cas-acao{flex:1;font-size:1rem}
+@media (hover:hover) and (pointer:fine){.cas-mover{display:none}}
 #jogo-esconde{--largura:40rem}
 .esd-tela{width:100%;aspect-ratio:6/5;max-height:62vh;display:block;border-radius:var(--raio);background:#241d31;touch-action:none;image-rendering:auto}
 .esd-barra{display:flex;justify-content:space-between;align-items:center;padding:0 var(--e1);touch-action:none;user-select:none;-webkit-user-select:none}
@@ -420,6 +429,23 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
     </div>
   </section>
 
+  <section id="jogo-casa" class="pilha hidden" aria-label="Esconde na casa">
+    <div id="cas-ajustes" class="pilha"></div>
+    <div id="cas-jogo" class="pilha hidden">
+      <div class="placar"><p id="cas-tempo" role="timer"></p><p id="cas-info"></p></div>
+      <div id="cas-comodos" class="cas-comodos" role="group" aria-label="Cômodos"></div>
+      <canvas id="cas-tela" class="cas-tela" role="img" aria-label="Casa vista de lado. Use as setas ou A D para andar, espaço para pular e E para agir."></canvas>
+      <div class="cas-barra">
+        <button type="button" id="cas-esq" class="cas-mover" aria-label="Andar para a esquerda">◀</button>
+        <button type="button" id="cas-dir" class="cas-mover" aria-label="Andar para a direita">▶</button>
+        <button type="button" id="cas-pulo" class="cas-mover" aria-label="Pular">⬆</button>
+        <button type="button" id="cas-acao" disabled>—</button>
+      </div>
+      <p id="cas-status" role="status"></p>
+      <div class="direcoes dois"><button type="button" id="cas-sair">⬅ Menu</button><button type="button" id="cas-outra" class="hidden">🔄 Jogar de novo</button></div>
+    </div>
+  </section>
+
   <section id="jogo-adedonha" class="pilha hidden" aria-label="Adedonha">
     <div id="ad-painel" class="pilha"></div>
   </section>
@@ -662,6 +688,7 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="regras-esconde.js"></script>
 <script src="esconde.js"></script>
 <script src="esconde-online.js"></script>
+<script src="esconde-casa.js"></script>
 <script src="quarto.js"></script>
 <script src="modal.js"></script>
 <script src="perfis.js"></script>
