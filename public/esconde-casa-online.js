@@ -177,7 +177,7 @@ const CasOnline = (() => {
       if (e) return { rotulo: `🙈 Esconder ${casDica(e)}`, fazer: () => { v.esconde = e.id; v.x = e.x; enviar({ tipo: 'cas_esc', id: e.id, c: v.comodo, x: e.x }); casAviso(`Escondido: ${e.nome}. Fique quietinho!`); } };
       return irPorta || null;
     }
-    if (cas.confirmar) { const h = cas.confirmar.h; return { rotulo: `✋ Achei ${h.nome}!`, fazer: () => { enviar({ tipo: 'cas_achei', j: h.id }); cas.confirmar = null; } }; }
+    if (cas.confirmar) { const h = cas.confirmar.h; return { rotulo: `✋ Achei ${h.nome}!`, fazer: () => { enviar({ tipo: 'cas_achei', j: h.id, c: v.comodo, x: Math.round(v.x * 100) / 100 }); cas.confirmar = null; } }; }
     if (cas.verificando) return null;
     if (e) return { rotulo: `🔍 Olhar ${casDica(e)}`, fazer: () => { cas.verificando = { e, comodo: v.comodo, t: 0, dur: e.esforco }; casAviso(CAS_AJUSTES.casDicas === 'sim' ? `Olhando ${e.nome.toLowerCase()}…` : 'Olhando…'); } };
     return irPorta || null;

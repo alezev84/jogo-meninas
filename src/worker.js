@@ -1199,10 +1199,10 @@ export class SalaDO {
       return this.enviar(ws, { tipo: 'cas_olhar_res', c: msg.c, id, j });
     }
 
-    if (msg?.tipo === 'cas_achei') {
-      const j = Number(msg.j);
-      if (this.olhando?.j === j && Date.now() < this.olhando.ate && this.pos[j]?.esc) this.casAchar(j);
-      return;
+    if (msg?.tipo === 'cas_achei') {   // confirma quem estava no esconderijo (não depende de memória: a sala pode ter hibernado desde o "olhar")
+      const j = Number(msg.j), a = this.pos[j];
+      if (a && this.casElegivel(j) && a.esc && a.c === proc.c) return this.casAchar(j);
+      return this.enviar(ws, { tipo: 'erro', mensagem: 'Essa pessoa já saiu de lá.' });
     }
 
     if (msg?.tipo === 'cas_ver') {   // viu alguém à vista no mesmo cômodo
