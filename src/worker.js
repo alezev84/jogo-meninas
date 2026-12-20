@@ -31,6 +31,18 @@ const ESD_VEL_BOT = { escondido: 3.0, procurador: 2.9 };
 const ESD_CONTAGEM_MS = 8000;
 const ESD_JOGO_MS = 90000;
 const ESD_VISAO_ESCONDIDO = { ...E.VISAO, alcance: 5.5, fov: Math.PI * 2, perto: 99 };   // quem se esconde enxerga em volta
+// Personagens (esconde-esconde): 4 roupas × 8 cores (índices; os desenhos ficam no aparelho). Uma cor por pessoa na sala.
+const PERSO_ROUPAS = 4, PERSO_CORES = 8;
+const PERSO_CHAVES = ['pele', 'olhos', 'formato', 'oculos', 'corOculos', 'cabelo', 'corCabelo', 'calcado', 'corCalcado', 'acessorio', 'corAcessorio'];
+function limparLook(bruto) {   // só guarda campos conhecidos, com valores simples (o aparelho valida de novo ao desenhar)
+  const out = {};
+  if (bruto && typeof bruto === 'object') for (const k of PERSO_CHAVES) {
+    const v = bruto[k];
+    if (Number.isInteger(v) && v >= 0 && v <= 30) out[k] = v;
+    else if (typeof v === 'string' && /^[a-z0-9]{1,20}$/i.test(v)) out[k] = v;
+  }
+  return out;
+}
 const CAS_ORDEM = ['banheiro', 'quarto', 'sala', 'cozinha', 'quintal'];   // igual a public/esconde-casa.js
 const CAS_CONTAGEM_MS = 30000, CAS_JOGO_MS = 150000, CAS_PIQUE = { c: 'sala', x: 8.6 };
 const ESD_TEMPO_DE_VER = 0.3;   // segundos à vista até ser achado (modo "só de ver")
@@ -111,6 +123,7 @@ export class SalaDO {
     this.pos = {};   // esconde-esconde: posições ao vivo (não salvas; os aparelhos mandam de novo)
     this.ultSnap = 0;
     this.olhando = null;   // casa: o que o procurador acabou de examinar
+    this.looks = {};   // esconde-esconde: personagem de cada pessoa { look, r (roupa), c (cor), ok (pronto) }
     this.acordou = true;   // casa: a sala acabou de (re)acordar; as posições guardadas podem estar velhas
 
     // A sala hiberna quando fica parada e perde a memória: ao acordar, relê o que foi salvo.
@@ -121,8 +134,8 @@ export class SalaDO {
   }
 
   salvar() {
-    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos } = this;
-    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos });
+    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos, looks } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos, looks });
   }
 
   aplicarConfigSePreciso(params) {
@@ -212,7 +225,7 @@ export class SalaDO {
       estado: this.estado,
       relogio: this.relogio(),
       jogadoresConectados: this.jogadoresConectados(),
-      ...(this.jogo === 'esconde' || this.jogo === 'casa' ? this.esdExtra() : {}),
+      ...(this.jogo === 'esconde' || this.jogo === 'casa' ? { ...this.esdExtra(), looks: this.looks } : {}),
       ...(this.jogo === 'adedonha' ? { resta: Math.max(0, (this.estado.prazo ?? 0) - Date.now()) } : {}),
       ...extra,
     };
@@ -941,6 +954,8 @@ export class SalaDO {
       if (e.fase === 'contagem' || e.fase === 'jogando') return;
       if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
       const ids = this.jogadoresConectados().map(j => j.jogador);
+      if (!recomeco && !this.persoProntos(ids)) return erro('Todos precisam escolher o personagem e tocar em Pronto.');
+      this.persoCompletar(ids);
       const rodada = (e.rodada || 0) + 1, agora = Date.now();
       const cfg = recomeco ? e.cfg : { captura: msg.captura === 'toque' ? 'toque' : 'ver', tam: E.TAMANHOS[msg.tam] ? msg.tam : 'medio',
         dens: E.DENSIDADES[msg.dens] ? msg.dens : 'normal', nbots: Math.max(0, Math.min(2, Number(msg.nbots) || 0)) };
@@ -1096,6 +1111,37 @@ export class SalaDO {
     }
   }
 
+  // ---------- Personagens do esconde-esconde: escolha na sala, cor única, botão "Pronto" ----------
+  persoTratar(ws, quem, msg) {   // devolve true se a mensagem era disso
+    if (msg?.tipo !== 'perso' && msg?.tipo !== 'perso_ok') return false;
+    const e = this.estado;
+    if (quem < 1 || quem > this.maxJogadores || e.fase === 'contagem' || e.fase === 'jogando') return true;
+    const aqui = this.jogadoresConectados().map(j => j.jogador);
+    if (msg.tipo === 'perso') {
+      const r = Number(msg.r), c = Number(msg.c);
+      if (!Number.isInteger(r) || r < 0 || r >= PERSO_ROUPAS || !Number.isInteger(c) || c < 0 || c >= PERSO_CORES) return true;
+      if (Object.entries(this.looks).some(([j, l]) => Number(j) !== quem && aqui.includes(Number(j)) && l.c === c)) {
+        this.enviar(ws, { tipo: 'perso_nao', c });
+        return true;
+      }
+      this.looks[quem] = { look: limparLook(msg.look), r, c, ok: false };
+    } else if (this.looks[quem]) this.looks[quem].ok = Boolean(msg.ok);
+    this.salvar();
+    this.broadcast(this.payloadSala());
+    return true;
+  }
+
+  persoProntos(ids) { return ids.every(j => this.looks[j]?.ok); }
+
+  persoCompletar(ids) {   // quem chegou depois e não escolheu ganha uma roupa e a primeira cor livre
+    for (const j of ids) {
+      if (this.looks[j]) continue;
+      const usadas = new Set(ids.map(k => this.looks[k]?.c));
+      const c = [...Array(PERSO_CORES).keys()].find(k => !usadas.has(k)) ?? 0;
+      this.looks[j] = { look: {}, r: 0, c, ok: true };
+    }
+  }
+
   /* ---------- Esconde na casa online (vista lateral) ----------
      Cada aparelho anda sozinho e manda cômodo/posição (só quando muda). A sala guarda quem está dentro de cada esconderijo,
      confere os pedidos (olhar, ver, pique) e só mostra a cada um quem está à vista. Fases e relógio reaproveitam esdAgora. */
@@ -1146,6 +1192,8 @@ export class SalaDO {
       if (!recomeco && quem !== this.anfitriaoAtual()) return erro('Só quem criou a sala pode começar.');
       const ids = this.jogadoresConectados().map(j => j.jogador);
       if (ids.length < 2) return erro('Espere mais alguém entrar na sala.');
+      if (!recomeco && !this.persoProntos(ids)) return erro('Todos precisam escolher o personagem e tocar em Pronto.');
+      this.persoCompletar(ids);
       const rodada = (e.rodada || 0) + 1, agora = Date.now();
       // quem procura: na 1ª rodada, quem criou a sala; depois, o primeiro que foi achado (se ninguém foi achado, passa para o próximo)
       let procurador = ids[0];
@@ -1256,6 +1304,8 @@ export class SalaDO {
     if (this.jogo === 'naval') return this.tratarMensagemNaval(ws, quem, msg);
 
     if (this.jogo === 'pistas') return this.tratarMensagemPistas(ws, quem, msg);
+
+    if ((this.jogo === 'esconde' || this.jogo === 'casa') && this.persoTratar(ws, quem, msg)) return;
 
     if (this.jogo === 'esconde') return this.tratarMensagemEsconde(ws, quem, msg);
 

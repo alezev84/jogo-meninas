@@ -40,6 +40,20 @@ canvas{image-rendering:pixelated}
 .confete{position:absolute;top:-1.5rem;left:var(--x);width:.6rem;height:1rem;background:var(--cor);border-radius:2px;animation:confete-cai var(--dur) var(--atraso) linear forwards}
 @keyframes confete-cai{to{transform:translateY(110vh) rotate(var(--giro))}}
 /* Esconde-esconde */
+.perso-painel{display:grid;gap:var(--e1,8px);padding:8px;border-radius:var(--raio,12px);background:#fff8}
+.perso-painel h3{margin:0}
+.perso-linha{display:flex;flex-wrap:wrap;gap:8px}
+.perso-op{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;min-height:44px;padding:4px 6px;font-size:.75rem}
+.perso-op[aria-pressed="true"],.perso-cor[aria-pressed="true"]{outline:3px solid #6d3fd1;outline-offset:2px}
+.perso-cor{width:44px;height:44px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0004;padding:0}
+.perso-cor:disabled{cursor:default}
+.perso-ocupada:disabled{opacity:.25;cursor:not-allowed}
+.perso-op:disabled{opacity:.6}
+.perso-pronto{min-height:48px;font-weight:700}
+.perso-pronto[aria-pressed="true"]{background:#2fa84f;color:#fff}
+.perso-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.perso-lista li{display:flex;align-items:center;gap:8px}
+.perso-mini{image-rendering:auto;flex:none}
 #jogo-casa{--largura:44rem}
 .cas-tela{width:100%;aspect-ratio:16/9;display:block;border-radius:var(--raio);background:#241d31;touch-action:manipulation}
 .cas-comodos{display:flex;flex-wrap:wrap;gap:var(--e1)}
@@ -685,6 +699,7 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="arremesso-online.js"></script>
 <script src="regras-adedonha.js"></script>
 <script src="adedonha.js"></script>
+<script src="personagem.js"></script>
 <script src="regras-esconde.js"></script>
 <script src="esconde.js"></script>
 <script src="esconde-online.js"></script>

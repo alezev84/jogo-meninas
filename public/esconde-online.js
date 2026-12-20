@@ -13,7 +13,7 @@ const EsdOnline = (() => {
 
   function abrir() {
     fechar();
-    c = { sala: '', eu: 0, anfitriao: 1, conectados: [], estado: null, aviso: '', ocupado: false, rodadaPronta: 0, pendente: null };
+    c = { looks: {}, enviouPerso: false, avisoPerso: '', sala: '', eu: 0, anfitriao: 1, conectados: [], estado: null, aviso: '', ocupado: false, rodadaPronta: 0, pendente: null };
     desenharSala();
   }
 
@@ -58,12 +58,17 @@ const EsdOnline = (() => {
   /* ---------- mensagens da sala ---------- */
   function receber(sala, msg) {
     if (msg.tipo === 'erro') return avisar(msg.mensagem);
+    if (msg.tipo === 'perso_nao') { c.avisoPerso = 'Essa cor acabou de ser escolhida por outra pessoa. Escolha outra.'; c.enviouPerso = false; return esd?.online ? undefined : desenharSala(); }
     if (msg.tipo === 'esd_inicio') return comecarRodada(msg);
     if (msg.tipo === 'esd') return atualizarPosicoes(msg);
     if (msg.tipo !== 'boas_vindas' && msg.tipo !== 'estado') return;
     if (msg.jogo !== 'esconde') { RedeJogos.desconectar(); return falhar('Esse código é de outro jogo.'); }
     if (msg.tipo === 'boas_vindas') c.eu = msg.jogador;
-    Object.assign(c, { sala, ocupado: false, aviso: '', anfitriao: msg.anfitriao, conectados: msg.jogadoresConectados ?? [], estado: msg.estado });
+    Object.assign(c, { sala, ocupado: false, aviso: '', anfitriao: msg.anfitriao, conectados: msg.jogadoresConectados ?? [], estado: msg.estado, looks: msg.looks ?? {} });
+    if (c.looks[c.eu]) c.avisoPerso = '';
+    else if (!c.enviouPerso && msg.estado?.fase !== 'contagem' && msg.estado?.fase !== 'jogando') {   // primeira vez na sala: já entra com uma roupa e a primeira cor livre
+      c.enviouPerso = true; RedeJogos.enviar(PERSO.mensagem(0, PERSO.corLivre(c.looks, c.eu, c.conectados)));
+    }
     if (msg.tipo === 'estado') sincronizar(msg);
     if (!esd?.online) desenharSala();
   }
@@ -94,7 +99,14 @@ const EsdOnline = (() => {
     if (esd?.online && esd.rodada === rodada) return;
     esdParar();
     const mapa = ESD.criarMapa(e.mapa), souProc = e.procurador === c.eu;
-    const nova = (j, extra = {}) => ({ id: j, nome: j === c.eu ? 'Você' : nomeDe(j), cor: CORES[j] ?? '#888', papel: j === e.procurador ? 'procurador' : 'escondido',
+    const usadas = new Set(e.jogadores.filter(j => c.looks?.[j]).map(j => c.looks[j].c)), livres = [...PERSO_CORES.keys()].filter(k => !usadas.has(k));
+    const aparencia = j => {   // pessoas: o que escolheram na sala; robôs: aparência sorteada e a próxima cor livre
+      const reg = c.looks?.[j];
+      if (reg) return { cor: PERSO.hex(reg.c), sprite: PERSO.doRegistro(reg) };
+      const k = livres.shift() ?? 0;
+      return { cor: PERSO.hex(k), sprite: PERSO.aleatorio(j, k) };
+    };
+    const nova = (j, extra = {}) => ({ id: j, nome: j === c.eu ? 'Você' : nomeDe(j), ...aparencia(j), papel: j === e.procurador ? 'procurador' : 'escondido',
       achado: false, visto: 0, visivel: false, x: 0, y: 0, ang: 0, alvoX: 0, alvoY: 0, alvoAng: 0, ...extra });
     const voce = nova(c.eu, { x, y, ang, eu: true, visivel: true });
     const outros = e.jogadores.filter(j => j !== c.eu).map(j => nova(j));
@@ -194,8 +206,10 @@ const EsdOnline = (() => {
     painel.replaceChildren(
       el('p', { className: 'corrida-sala' }, 'Sala ', el('strong', { textContent: c.sala })),
       el('p', { role: 'status', textContent: dois ? `${c.conectados.map(x => x.nome).join(', ')} na sala.` : 'Passe o código para os amigos entrarem. Esperando…' }),
+      PERSO.painel({ looks: c.looks, eu: c.eu, conectados: c.conectados, aviso: c.avisoPerso, escolher: (r, k) => RedeJogos.enviar(PERSO.mensagem(r, k)), pronto: ok => RedeJogos.enviar({ tipo: 'perso_ok', ok }) }),
       ...(sou ? [escolha(ESD_AJUSTES, 'Pegar quem você vê', 'esdCaptura', [['ver', 'Só de ver'], ['toque', 'Tocando nele']]), ...esdOpcoesMapa(),
-        escolha(ESD_AJUSTES, 'Robôs jogando junto', 'esdBots', [['0', 'Nenhum'], ['1', '1 robô'], ['2', '2 robôs']]), botao('▶️ Começar', comecar)]
+        escolha(ESD_AJUSTES, 'Robôs jogando junto', 'esdBots', [['0', 'Nenhum'], ['1', '1 robô'], ['2', '2 robôs']]),
+        botao('▶️ Começar', comecar, { disabled: !PERSO.todosProntos(c) }), ...(PERSO.todosProntos(c) ? [] : [el('p', { textContent: `Esperando ficar pronto: ${PERSO.quemFalta(c).join(', ')}.` })])]
         : [el('p', { textContent: 'Quem criou a sala começa a partida. A cada rodada, outra pessoa procura.' })]),
       botao('🚪 Sair da sala', sair),
     );

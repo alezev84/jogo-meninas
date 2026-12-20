@@ -5,7 +5,7 @@ const CORES = {
   pele:   [['#ffdfc4','Clara'],['#f1c27d','Pêssego'],['#d99a62','Morena'],['#a86b3f','Canela'],['#6f4329','Escura']],
   olhos:  [['#3b2418','Castanhos'],['#2f6fb5','Azuis'],['#2e8b57','Verdes'],['#222222','Pretos']],
   cabelo: [['#2b2025','Preto'],['#7a4a2a','Castanho'],['#e8b84a','Loiro'],['#c0502e','Ruivo'],['#e86aa6','Rosa'],['#6a5acd','Roxo']],
-  tecido: [['#e8578b','Rosa'],['#7b5bd6','Roxo'],['#3d8bd4','Azul'],['#35a67a','Verde'],['#f0a030','Laranja'],['#d94545','Vermelho'],['#f2c72e','Amarelo'],['#8fb339','Oliva'],['#8a4632','Marrom'],['#f3e6c8','Creme'],['#2f2630','Preto'],['#ffffff','Branco']],
+  tecido: [['#e8578b','Rosa'],['#7b5bd6','Roxo'],['#3d8bd4','Azul'],['#35a67a','Verde'],['#f0a030','Laranja'],['#d94545','Vermelho'],['#f2c72e','Amarelo'],['#8fb339','Oliva'],['#8a4632','Marrom'],['#f3e6c8','Creme'],['#2f2630','Preto'],['#ffffff','Branco'],['#c9a7f0','Lilás']],
 };
 
 // Ferramentas de desenho. "m" = desenha também o lado espelhado.

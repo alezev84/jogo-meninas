@@ -14,7 +14,7 @@ const CasOnline = (() => {
 
   function abrir() {
     fechar();
-    c = { sala: '', eu: 0, anfitriao: 1, conectados: [], estado: null, aviso: '', ocupado: false };
+    c = { looks: {}, enviouPerso: false, avisoPerso: '', sala: '', eu: 0, anfitriao: 1, conectados: [], estado: null, aviso: '', ocupado: false };
     desenharSala();
   }
 
@@ -59,6 +59,7 @@ const CasOnline = (() => {
   /* ---------- mensagens da sala ---------- */
   function receber(sala, msg) {
     if (msg.tipo === 'erro') return avisar(msg.mensagem);
+    if (msg.tipo === 'perso_nao') { c.avisoPerso = 'Essa cor acabou de ser escolhida por outra pessoa. Escolha outra.'; c.enviouPerso = false; return cas?.online ? undefined : desenharSala(); }
     if (msg.tipo === 'cas') return posicoes(msg);
     if (msg.tipo === 'cas_reenviar') return reenviar();
     if (msg.tipo === 'cas_olhar_res') return resultadoOlhar(msg);
@@ -66,7 +67,11 @@ const CasOnline = (() => {
     if (msg.tipo !== 'boas_vindas' && msg.tipo !== 'estado') return;
     if (msg.jogo !== 'casa') { RedeJogos.desconectar(); return falhar('Esse código é de outro jogo.'); }
     if (msg.tipo === 'boas_vindas') c.eu = msg.jogador;
-    Object.assign(c, { sala, ocupado: false, aviso: '', anfitriao: msg.anfitriao, conectados: msg.jogadoresConectados ?? [], estado: msg.estado });
+    Object.assign(c, { sala, ocupado: false, aviso: '', anfitriao: msg.anfitriao, conectados: msg.jogadoresConectados ?? [], estado: msg.estado, looks: msg.looks ?? {} });
+    if (c.looks[c.eu]) c.avisoPerso = '';
+    else if (!c.enviouPerso && msg.estado?.fase !== 'contagem' && msg.estado?.fase !== 'jogando') {   // primeira vez na sala: já entra com uma roupa e a primeira cor livre
+      c.enviouPerso = true; enviar(PERSO.mensagem(0, PERSO.corLivre(c.looks, c.eu, c.conectados)));
+    }
     if (msg.tipo === 'estado') sincronizar(msg);
     if (!cas?.online) desenharSala();
   }
@@ -99,7 +104,8 @@ const CasOnline = (() => {
   function comecarRodada(e) {
     casParar();
     const souProc = e.procurador === c.eu, idx = j => e.jogadores.indexOf(j);
-    const nova = (j, extra = {}) => ({ id: j, nome: j === c.eu ? 'Você' : nomeDe(j), cor: CAS_NET_CORES[j] ?? '#888', papel: j === e.procurador ? 'procurador' : 'escondido',
+    const aparencia = j => { const reg = c.looks?.[j]; return reg ? { cor: PERSO.hex(reg.c), sprite: PERSO.doRegistro(reg) } : { cor: '#888', sprite: PERSO.aleatorio(j, j % PERSO_CORES.length) }; };
+    const nova = (j, extra = {}) => ({ id: j, nome: j === c.eu ? 'Você' : nomeDe(j), ...aparencia(j), papel: j === e.procurador ? 'procurador' : 'escondido',
       x: 4 + 2.5 * idx(j), y: CAS_CHAO, vy: 0, noChao: true, face: 1, comodo: 'sala', esconde: null, salvo: false, achado: false, visto: 0, ordem: 0,
       visivel: true, alvoX: 0, alvoY: 0, alvoC: 'sala', ...extra });
     const voce = nova(c.eu, { eu: true });
@@ -240,8 +246,9 @@ const CasOnline = (() => {
     painel.replaceChildren(
       el('p', { className: 'corrida-sala' }, 'Sala ', el('strong', { textContent: c.sala })),
       el('p', { role: 'status', textContent: dois ? `${c.conectados.map(x => x.nome).join(', ')} na sala.` : 'Passe o código para os amigos entrarem. Esperando…' }),
+      PERSO.painel({ looks: c.looks, eu: c.eu, conectados: c.conectados, aviso: c.avisoPerso, escolher: (r, k) => enviar(PERSO.mensagem(r, k)), pronto: ok => enviar({ tipo: 'perso_ok', ok }) }),
       escolha(CAS_AJUSTES, 'Dicas nos esconderijos (só no seu aparelho)', 'casDicas', [['nao', '🕵️ Sem dicas'], ['sim', '💡 Com dicas']]),
-      ...(sou ? [botao('▶️ Começar', comecar, { disabled: !dois })] : [el('p', { textContent: 'Quem criou a sala começa a partida. A cada rodada, outra pessoa procura.' })]),
+      ...(sou ? [botao('▶️ Começar', comecar, { disabled: !dois || !PERSO.todosProntos(c) }), ...(PERSO.todosProntos(c) ? [] : [el('p', { textContent: `Esperando ficar pronto: ${PERSO.quemFalta(c).join(', ')}.` })])] : [el('p', { textContent: 'Quem criou a sala começa a partida. A cada rodada, outra pessoa procura.' })]),
       botao('🚪 Sair da sala', sair),
     );
   }

@@ -8,7 +8,8 @@ const CAS_L = 16, CAS_A = 9, CAS_CHAO = 8;   // cada cômodo mede 16 x 9; o chã
 const CAS_FISICA = { grav: 26, pulo: 9.7, vel: 4.6, velBot: 3.1, aberto: 0.5 };
 const CAS_TEMPOS = { esconder: 30, procurar: 150 };
 const CAS_AJUSTES = { casPapel: 'procura', casDicas: 'nao' };   // sem dicas: nada marca os esconderijos, só o botão que aparece perto deles
-const CAS_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff' }, { nome: 'Lia', cor: '#2fa84f' }];
+const CAS_BOTS = [{ nome: 'Bia', cor: '#d94545' }, { nome: 'Duda', cor: '#3d8bd4' }, { nome: 'Lia', cor: '#35a67a' }];
+const CAS_COR_BOT = { Bia: 0, Duda: 4, Lia: 5, 'Robô': 2 };   // posição em PERSO_CORES
 /* Casa em fila: Banheiro — Quarto — Sala — Cozinha — Quintal. Cada porta liga ao cômodo vizinho.
    `tipo` escolhe o desenho do móvel em casMovel; `fundo` = não dá para subir; esconderijo `y` = altura dos pés. */
 const CAS_ORDEM = ['banheiro', 'quarto', 'sala', 'cozinha', 'quintal'];
@@ -119,6 +120,7 @@ function casIniciar() {
   const voce = novo('Você', '#6d3fd1', { eu: true, papel: procura ? 'procurador' : 'escondido' });
   const bots = procura ? CAS_BOTS.map((b, k) => novo(b.nome, b.cor, { papel: 'escondido', x: 6 + k * 3, plano: null, atraso: 1 + Math.random() * 4, corre: Math.random() < 0.4 }))
     : [CAS_BOTS[0], CAS_BOTS[2]].map((b, k) => novo(b.nome, b.cor, { papel: 'escondido', x: 10 + k, plano: null, atraso: 1 + Math.random() * 3, corre: Math.random() < 0.4 })).concat(novo('Robô', '#8a5cf5', { papel: 'procurador', x: 8, ordemBusca: [], plano: null }));
+  [voce, ...bots].forEach((g, i) => { g.sprite = g.eu ? PERSO.sprite(PERSO.meuLook()) : PERSO.aleatorio(i + 5, CAS_COR_BOT[g.nome] ?? 0); });   // o seu avatar; robôs sorteados
   cas = { voce, gente: [voce, ...bots], procura, fase: 'esconder', t: CAS_TEMPOS.esconder, fim: false, ultimo: performance.now(), verificando: null, confirmar: null, vazios: {}, achados: 0, salvos: 0, tocou: false, cam: 'sala' };
   voce.x = procura ? 8 : 9;
   $('cas-ajustes').classList.add('hidden'); $('cas-jogo').classList.remove('hidden'); $('cas-outra').classList.add('hidden');
@@ -323,8 +325,8 @@ function casDesenhar() {
   for (const g of lista) {
     const tam = 1.7, cinza = g.achado;
     const nivel = usados.filter(u => Math.abs(u - g.x) < 1.5).length; usados.push(g.x);
-    esdPersonagem(c, g.x, g.y - 0.2 * tam, g.face > 0 ? 0 : Math.PI, cinza ? '#9a9aa6' : g.cor, { procurador: g.papel === 'procurador', tam, alfa: g.esconde ? 0.45 : cinza ? 0.7 : 1 });
-    c.font = '700 0.34px system-ui'; c.fillStyle = '#241d31'; c.fillText(g.achado ? `👁 ${g.ordem}º ${g.nome}` : g.nome, g.x, g.y - 1.45 - nivel * 0.4);
+    esdPersonagem(c, g.x, g.y - 0.2 * tam, g.face > 0 ? 0 : Math.PI, cinza ? '#9a9aa6' : g.cor, { procurador: g.papel === 'procurador', tam, alfa: g.esconde ? 0.45 : cinza ? 0.7 : 1, sprite: g.sprite, g, lateral: true, cinza });
+    c.font = '700 0.34px system-ui'; c.fillStyle = '#241d31'; c.fillText(g.achado ? `👁 ${g.ordem}º ${g.nome}` : g.nome, g.x, g.y - (g.sprite ? 2.2 : 1.45) - nivel * 0.4);
     if (!g.achado && g.visto > 0) { c.strokeStyle = '#ffd23f'; c.lineWidth = 0.1; c.beginPath(); c.arc(g.x, g.y - 0.7, 0.8, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, g.visto / CAS_FISICA.aberto)); c.stroke(); }
   }
   // barra de "olhando"

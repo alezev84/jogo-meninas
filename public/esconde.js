@@ -10,7 +10,8 @@ const ESD_VEL = { jogador: 3.6, escondido: 3.2, procurador: 3.1 };
 const ESD_VISAO_ESCONDIDO = { alcance: 5.5, fov: Math.PI * 2 };   // quem se esconde enxerga em volta, mas perto
 const ESD_PALETA = { piso: '#c79f6b', piso2: '#bd9561', telhado: '#a8483c', telhado2: '#8c3a30', chao: '#d9c9a3', chao2: '#d3c29a', parede: '#6b5b73', arvore: '#2f7d4f', copa: '#3fa166', caixa: '#b9824a', caixa2: '#8f5f31', arbusto: '#6fc25a', arbusto2: '#4a9e48', arbusto3: '#a3dc7a', pinheiro: '#1f6b46', pinheiro2: '#2c8a58', barril: '#a8683a', barril2: '#7c4a26', pedra: '#9ca0a8', pedra2: '#74777f' };
 const esdHash = (i, j) => (Math.imul(i + 11, 73856093) ^ Math.imul(j + 7, 19349663)) >>> 0;
-const ESD_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff' }, { nome: 'Leo', cor: '#f2a900' }];
+const ESD_BOTS = [{ nome: 'Bia', cor: '#d94545' }, { nome: 'Duda', cor: '#3d8bd4' }, { nome: 'Leo', cor: '#f2c72e' }];
+const ESD_COR_BOT = { Bia: 0, Duda: 4, Leo: 6, 'Robô': 7 };   // posição em PERSO_CORES
 const ESD_COR_VOCE = '#6d3fd1';
 
 let esd = null;   // partida atual
@@ -18,7 +19,8 @@ const esdCapturaAtual = () => (esd?.online ? esd.captura : ESD_AJUSTES.esdCaptur
 const esdEntrada = { mx: 0, my: 0, teclas: new Set(), mira: -1e9, angMira: 0, giro: 0 };
 
 /* ---------- Desenhos (trocáveis por imagens) ---------- */
-function esdPersonagem(c, x, y, ang, cor, { procurador = false, tam = 1, alfa = 1 } = {}) {
+function esdPersonagem(c, x, y, ang, cor, { procurador = false, tam = 1, alfa = 1, sprite = null, g = null, lateral = false, cinza = false } = {}) {
+  if (sprite) return PERSO.desenhar(c, sprite, { x, y, tam, alfa, aro: cor, procurador, ang: lateral ? null : ang, g, cinza });   // avatar do jogador (personagem.js)
   c.save(); c.globalAlpha = alfa; c.translate(x, y); c.scale(tam, tam);
   c.fillStyle = '#0003'; c.beginPath(); c.ellipse(0, 0.16, 0.34, 0.16, 0, 0, 7); c.fill();           // sombra
   c.fillStyle = cor; c.beginPath(); c.roundRect(-0.22, -0.28, 0.44, 0.5, 0.14); c.fill();               // corpo
@@ -105,8 +107,9 @@ function esdIniciar() {
   });
   const ini = procura ? centro : esdPontoLonge(pontos, centro);
   const voce = { ...base, nome: 'Você', cor: ESD_COR_VOCE, x: ini.x, y: ini.y, ang: 0, papel: procura ? 'procurador' : 'escondido', achado: false, eu: true };
-  const bot = procura ? null : { ...base, nome: 'Robô', cor: '#e5484d', x: centro.x, y: centro.y, ang: Math.PI / 2, papel: 'procurador' };
+  const bot = procura ? null : { ...base, nome: 'Robô', cor: '#f0a030', x: centro.x, y: centro.y, ang: Math.PI / 2, papel: 'procurador' };
   esd = { mapa, pontos, procura, gente: [voce, ...escondidos, ...(bot ? [bot] : [])], voce, fase: 'contagem', t: ESD_TEMPOS.contagem, total: 0, fim: false, aviso: '', ultimo: performance.now() };
+  esd.gente.forEach((g, k) => { g.sprite = g.eu ? PERSO.sprite(PERSO.meuLook()) : PERSO.aleatorio(k + 3, ESD_COR_BOT[g.nome] ?? 0); });   // o seu avatar; robôs sorteados
   esd.total = esd.gente.filter(g => g.papel === 'escondido' && !g.eu).length;
   $('esd-ajustes').classList.add('hidden'); $('esd-jogo').classList.remove('hidden'); $('esd-outra').classList.add('hidden');
   esdAviso(procura ? 'Os bots estão se escondendo! Espere a contagem.' : 'Corra e se esconda! O procurador vem logo.');
@@ -261,7 +264,7 @@ function esdDesenhar() {
   }
   for (const g of [...visiveis].sort((a, b) => a.y - b.y)) {
     const noArbusto = ESD.emArbusto(mapa, g);
-    esdPersonagem(c, g.x, g.y, g.ang, g.cor, { procurador: g.papel === 'procurador', alfa: noArbusto && g.eu ? 0.75 : 1 });
+    esdPersonagem(c, g.x, g.y, g.ang, g.cor, { procurador: g.papel === 'procurador', alfa: noArbusto && g.eu ? 0.75 : 1, sprite: g.sprite, g });
     if (esd.procura && esdCapturaAtual() === 'toque' && !g.eu && g.papel === 'escondido') { c.strokeStyle = '#ffd84a'; c.lineWidth = 0.07; c.beginPath(); c.arc(g.x, g.y - 0.1, 0.55, 0, 7); c.stroke(); }
   }
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (mapa.g[j][i] === ESD.T.ARBUSTO) esdArbusto(c, i, j);
@@ -274,7 +277,7 @@ function esdDesenhar() {
     c.lineWidth = 0.12; c.strokeStyle = '#ffd23f'; c.beginPath(); c.arc(g.x, g.y, 0.62, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.v); c.stroke();
   }
   // quem já foi achado fica no lugar, em cinza, com uma etiqueta "👁 1º" (ordem em que foi achado)
-  for (const g of esd.gente.filter(g => g.achado && !g.eu)) esdPersonagem(c, g.x, g.y, g.ang, '#9a9aa6', { alfa: 0.8 });
+  for (const g of esd.gente.filter(g => g.achado && !g.eu)) esdPersonagem(c, g.x, g.y, g.ang, '#9a9aa6', { alfa: 0.8, sprite: g.sprite, cinza: true });
 
   // escuridão com um "buraco de luz" onde a pessoa enxerga (quem já foi achado, no online, vê tudo)
   const semNevoa = esd.online && esd.voce.achado;
