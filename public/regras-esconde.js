@@ -2,8 +2,8 @@
 /* Esconde-esconde (vista de cima): regras puras, sem tela. Mapa em grade; cada casa mede 1 x 1.
    Será usado pelo aparelho e, no online, também pela sala (mesmas contas de visão para os dois). */
 globalThis.RegrasEsconde = (() => {
-  const T = { CHAO: 0, PAREDE: 1, ARVORE: 2, CAIXA: 3, ARBUSTO: 4 };
-  const SOLIDO = new Set([T.PAREDE, T.ARVORE, T.CAIXA]);   // não dá para andar nem enxergar através
+  const T = { CHAO: 0, PAREDE: 1, ARVORE: 2, CAIXA: 3, ARBUSTO: 4, BARRIL: 5, PEDRA: 6 };
+  const SOLIDO = new Set([T.PAREDE, T.ARVORE, T.CAIXA, T.BARRIL, T.PEDRA]);   // não dá para andar nem enxergar através
   const LARGURA = 30, ALTURA = 20;
   const VISAO = { alcance: 7, fov: Math.PI * 0.56, perto: 0.9, arbusto: 1.5 };   // procurador: ~100° de visão
 
@@ -54,19 +54,33 @@ globalThis.RegrasEsconde = (() => {
         if (rand() < 0.7) bloco(x + 3, y + 2, 1, 1, T.CAIXA);
       });
     }
-    for (let k = 0; k < Math.round(4 * area * mult); k++) colocar(2, 2, 2, (x, y) => bloco(x, y, 2, 2, T.ARVORE));
+    // paredes de árvores (uma árvore por casa, escalonadas; às vezes com uma passagem) e bosquinhos de 3
+    for (let k = 0; k < Math.round(2.4 * area * mult + 0.4); k++) {
+      const horiz = rand() < 0.5, comp = sorteio(5, 9), grossa = rand() < 0.3, vao = rand() < 0.5 ? sorteio(2, comp - 3) : -1;
+      colocar(horiz ? comp : grossa ? 2 : 1, horiz ? (grossa ? 2 : 1) : comp, 1, (x, y) => {
+        for (let n = 0; n < comp; n++) {
+          if (n === vao) continue;
+          const lado = grossa ? (n % 2) : 0;   // parede grossa: segunda fileira deslocada
+          if (horiz) { bloco(x + n, y + lado, 1, 1, T.ARVORE); if (grossa) bloco(x + n, y + 1 - lado, 1, 1, n % 3 === 0 ? T.CHAO : T.ARVORE); }
+          else { bloco(x + lado, y + n, 1, 1, T.ARVORE); if (grossa) bloco(x + 1 - lado, y + n, 1, 1, n % 3 === 0 ? T.CHAO : T.ARVORE); }
+        }
+      });
+    }
+    for (let k = 0; k < Math.round(2 * area * mult); k++) colocar(3, 2, 2, (x, y) => {
+      for (const [di, dj] of rand() < 0.5 ? [[0, 0], [2, 0], [1, 1]] : [[0, 1], [2, 1], [1, 0]]) bloco(x + di, y + dj, 1, 1, T.ARVORE);
+    });
     for (let k = 0; k < Math.round(2 * area * mult + 0.4); k++) {   // nichos: fileira da frente com vãos + fileira de trás fechada
-      const horiz = rand() < 0.5, comp = 5;
+      const horiz = rand() < 0.5, comp = 5, mat = rand() < 0.65 ? T.CAIXA : T.BARRIL;   // cada nicho é todo de caixas ou todo de barris
       colocar(horiz ? comp : 2, horiz ? 2 : comp, 1, (x, y) => {
         for (let n = 0; n < comp; n++) {
           const frente = n % 2 === 0;   // caixa, vão, caixa, vão, caixa
-          if (horiz) { bloco(x + n, y + 1, 1, 1, T.CAIXA); if (frente) bloco(x + n, y, 1, 1, T.CAIXA); }
-          else { bloco(x + 1, y + n, 1, 1, T.CAIXA); if (frente) bloco(x, y + n, 1, 1, T.CAIXA); }
+          if (horiz) { bloco(x + n, y + 1, 1, 1, mat); if (frente) bloco(x + n, y, 1, 1, mat); }
+          else { bloco(x + 1, y + n, 1, 1, mat); if (frente) bloco(x, y + n, 1, 1, mat); }
         }
       });
     }
     for (let k = 0; k < Math.round(8 * area * mult); k++) { const w = sorteio(2, 3), h = sorteio(1, 2); colocar(w, h, 1, (x, y) => bloco(x, y, w, h, T.ARBUSTO), 30); }
-    for (let k = 0; k < Math.round(10 * area * mult); k++) colocar(1, 1, 1, (x, y) => bloco(x, y, 1, 1, T.CAIXA), 30);
+    for (let k = 0; k < Math.round(10 * area * mult); k++) colocar(1, 1, 1, (x, y) => { const s = rand(); bloco(x, y, 1, 1, s < 0.45 ? T.CAIXA : s < 0.75 ? T.BARRIL : T.PEDRA); }, 30);
 
     // garante que dá para chegar em todo lugar livre: o que ficou isolado vira caixa
     const alcancado = new Uint8Array(W * H), fila = [[Math.floor(centro.x), Math.floor(centro.y)]];

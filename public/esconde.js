@@ -8,7 +8,8 @@ const ESD_AJUSTES = { esdPapel: 'procura', esdCaptura: 'ver', esdTam: 'medio', e
 const ESD_TEMPOS = { contagem: 8, procura: 90, esconde: 60 };
 const ESD_VEL = { jogador: 3.6, escondido: 3.2, procurador: 3.1 };
 const ESD_VISAO_ESCONDIDO = { alcance: 5.5, fov: Math.PI * 2 };   // quem se esconde enxerga em volta, mas perto
-const ESD_PALETA = { piso: '#c79f6b', piso2: '#bd9561', telhado: '#a8483c', telhado2: '#8c3a30', chao: '#d9c9a3', chao2: '#d3c29a', parede: '#6b5b73', arvore: '#2f7d4f', copa: '#3fa166', caixa: '#b9824a', caixa2: '#8f5f31', arbusto: '#47a85a', arbusto2: '#2f8a45' };
+const ESD_PALETA = { piso: '#c79f6b', piso2: '#bd9561', telhado: '#a8483c', telhado2: '#8c3a30', chao: '#d9c9a3', chao2: '#d3c29a', parede: '#6b5b73', arvore: '#2f7d4f', copa: '#3fa166', caixa: '#b9824a', caixa2: '#8f5f31', arbusto: '#6fc25a', arbusto2: '#4a9e48', arbusto3: '#a3dc7a', pinheiro: '#1f6b46', pinheiro2: '#2c8a58', barril: '#a8683a', barril2: '#7c4a26', pedra: '#9ca0a8', pedra2: '#74777f' };
+const esdHash = (i, j) => (Math.imul(i + 11, 73856093) ^ Math.imul(j + 7, 19349663)) >>> 0;
 const ESD_BOTS = [{ nome: 'Bia', cor: '#e5484d' }, { nome: 'Duda', cor: '#0091ff' }, { nome: 'Leo', cor: '#f2a900' }];
 const ESD_COR_VOCE = '#6d3fd1';
 
@@ -32,21 +33,57 @@ function esdTile(c, t, i, j, tom, dentro = false) {
   const P = ESD_PALETA;
   if (t === ESD.T.PAREDE) { c.fillStyle = P.parede; c.fillRect(i, j, 1, 1); c.fillStyle = '#ffffff22'; c.fillRect(i, j, 1, 0.12); return; }
   c.fillStyle = dentro ? (tom ? P.piso : P.piso2) : tom ? P.chao : P.chao2; c.fillRect(i, j, 1, 1);
+  const h = esdHash(i, j);
+  if (t === ESD.T.CHAO && !dentro) {   // enfeites discretos no chão: tufos de grama e florzinhas
+    if (h % 9 === 0) { c.strokeStyle = '#a89d74'; c.lineWidth = 0.04; c.beginPath(); const x = i + 0.2 + (h % 5) * 0.12, y = j + 0.7; c.moveTo(x, y); c.lineTo(x - 0.05, y - 0.16); c.moveTo(x + 0.08, y); c.lineTo(x + 0.1, y - 0.2); c.moveTo(x + 0.16, y); c.lineTo(x + 0.22, y - 0.13); c.stroke(); }
+    else if (h % 31 === 0) { c.fillStyle = h % 2 ? '#f08cb0' : '#f6d55c'; c.beginPath(); c.arc(i + 0.3 + (h % 4) * 0.13, j + 0.4 + (h % 3) * 0.12, 0.055, 0, 7); c.fill(); }
+    return;
+  }
   if (t === ESD.T.CAIXA) {
     c.fillStyle = P.caixa2; c.fillRect(i + 0.06, j + 0.1, 0.88, 0.88); c.fillStyle = P.caixa; c.fillRect(i + 0.06, j + 0.04, 0.88, 0.8);
     c.strokeStyle = P.caixa2; c.lineWidth = 0.05; c.strokeRect(i + 0.14, j + 0.12, 0.72, 0.64); c.beginPath(); c.moveTo(i + 0.14, j + 0.12); c.lineTo(i + 0.86, j + 0.76); c.stroke();
-  } else if (t === ESD.T.ARVORE) {
-    c.fillStyle = P.arvore; c.beginPath(); c.arc(i + 0.5, j + 0.5, 0.62, 0, 7); c.fill(); c.fillStyle = P.copa; c.beginPath(); c.arc(i + 0.42, j + 0.4, 0.4, 0, 7); c.fill();
+  } else if (t === ESD.T.BARRIL) {   // visto de cima: tampa redonda com aros
+    c.fillStyle = '#0000002e'; c.beginPath(); c.ellipse(i + 0.54, j + 0.62, 0.43, 0.38, 0, 0, 7); c.fill();
+    c.fillStyle = P.barril2; c.beginPath(); c.arc(i + 0.5, j + 0.52, 0.43, 0, 7); c.fill();
+    c.fillStyle = P.barril; c.beginPath(); c.arc(i + 0.5, j + 0.48, 0.38, 0, 7); c.fill();
+    c.strokeStyle = P.barril2; c.lineWidth = 0.05; c.beginPath(); c.arc(i + 0.5, j + 0.48, 0.27, 0, 7); c.stroke();
+    c.beginPath(); c.moveTo(i + 0.14, j + 0.48); c.lineTo(i + 0.86, j + 0.48); c.stroke();
+    c.fillStyle = '#ffffff40'; c.beginPath(); c.arc(i + 0.4, j + 0.36, 0.1, 0, 7); c.fill();
+  } else if (t === ESD.T.PEDRA) {
+    const pts = [[0.12, 0.62], [0.2, 0.28], [0.5, 0.12], [0.82, 0.3], [0.9, 0.66], [0.6, 0.88], [0.28, 0.84]];
+    c.fillStyle = '#0000002a'; c.beginPath(); pts.forEach(([x, y], k) => (k ? c.lineTo(i + x + 0.04, j + y + 0.07) : c.moveTo(i + x + 0.04, j + y + 0.07))); c.fill();
+    c.fillStyle = P.pedra2; c.beginPath(); pts.forEach(([x, y], k) => (k ? c.lineTo(i + x, j + y) : c.moveTo(i + x, j + y))); c.closePath(); c.fill();
+    c.fillStyle = P.pedra; c.beginPath(); c.moveTo(i + 0.2, j + 0.3); c.lineTo(i + 0.5, j + 0.14); c.lineTo(i + 0.8, j + 0.3); c.lineTo(i + 0.6, j + 0.5); c.lineTo(i + 0.3, j + 0.52); c.closePath(); c.fill();
+  } else if (t === ESD.T.ARVORE) esdArvore(c, i, j, h);
+}
+function esdArvore(c, i, j, h) {   // uma árvore por casa: copa redonda ou pinheiro (varia pela posição), copas se encostam e formam parede
+  const P = ESD_PALETA, x = i + 0.5, y = j + 0.5;
+  c.fillStyle = '#00000030'; c.beginPath(); c.ellipse(x + 0.06, y + 0.2, 0.5, 0.36, 0, 0, 7); c.fill();
+  if (h % 3 === 0) {   // pinheiro: três camadas de triângulos
+    c.fillStyle = '#5b3b22'; c.fillRect(x - 0.06, y + 0.3, 0.12, 0.2);
+    [[0.5, 0.36, P.pinheiro], [0.38, 0.12, P.pinheiro2], [0.26, -0.1, P.pinheiro]].forEach(([w, dy, cor]) => {
+      c.fillStyle = cor; c.beginPath(); c.moveTo(x, y + dy - 0.34); c.lineTo(x + w + 0.08, y + dy + 0.16); c.lineTo(x - w - 0.08, y + dy + 0.16); c.closePath(); c.fill();
+    });
+    c.fillStyle = '#ffffff22'; c.beginPath(); c.moveTo(x, y - 0.44); c.lineTo(x + 0.12, y - 0.22); c.lineTo(x - 0.04, y - 0.22); c.closePath(); c.fill();
+  } else {   // copa arredondada, formada por bolas
+    const verde = h % 2 ? P.arvore : '#2a8a58', claro = h % 2 ? P.copa : '#4cb476';
+    c.fillStyle = '#5b3b22'; c.fillRect(x - 0.06, y + 0.28, 0.12, 0.2);
+    c.fillStyle = verde; c.beginPath(); c.arc(x, y - 0.02, 0.5, 0, 7); c.arc(x - 0.26, y + 0.12, 0.3, 0, 7); c.arc(x + 0.26, y + 0.12, 0.3, 0, 7); c.fill();
+    c.fillStyle = claro; c.beginPath(); c.arc(x - 0.1, y - 0.12, 0.3, 0, 7); c.arc(x + 0.14, y - 0.02, 0.2, 0, 7); c.fill();
+    c.fillStyle = '#ffffff2e'; c.beginPath(); c.arc(x - 0.2, y - 0.22, 0.1, 0, 7); c.fill();
+    if (h % 7 === 0) { c.fillStyle = '#e5484d'; c.beginPath(); c.arc(x + 0.2, y + 0.08, 0.05, 0, 7); c.arc(x - 0.22, y + 0.02, 0.05, 0, 7); c.fill(); }   // frutinhas
   }
 }
 function esdTelhado(c, i, j) {   // telhado de uma casa (tampa o que tem dentro enquanto você está fora)
   const P = ESD_PALETA; c.fillStyle = (i + j) % 2 ? P.telhado : P.telhado2; c.fillRect(i, j, 1, 1);
   c.fillStyle = '#ffffff1f'; c.fillRect(i, j, 1, 0.1); c.fillStyle = '#0000001f'; c.fillRect(i, j + 0.9, 1, 0.1);
 }
-function esdArbusto(c, i, j) {   // desenhado por cima de quem está dentro
-  const P = ESD_PALETA; c.globalAlpha = 0.9;
-  c.fillStyle = P.arbusto2; c.beginPath(); c.arc(i + 0.5, j + 0.55, 0.52, 0, 7); c.fill();
-  c.fillStyle = P.arbusto; c.beginPath(); c.arc(i + 0.4, j + 0.42, 0.34, 0, 7); c.arc(i + 0.64, j + 0.5, 0.3, 0, 7); c.fill();
+function esdArbusto(c, i, j) {   // arbusto claro, desenhado por cima de quem está dentro
+  const P = ESD_PALETA, h = esdHash(i, j); c.globalAlpha = 0.9;
+  c.fillStyle = P.arbusto2; c.beginPath(); c.arc(i + 0.5, j + 0.58, 0.5, 0, 7); c.arc(i + 0.22, j + 0.6, 0.3, 0, 7); c.arc(i + 0.78, j + 0.6, 0.3, 0, 7); c.fill();
+  c.fillStyle = P.arbusto; c.beginPath(); c.arc(i + 0.4, j + 0.42, 0.34, 0, 7); c.arc(i + 0.64, j + 0.48, 0.3, 0, 7); c.arc(i + 0.3, j + 0.62, 0.22, 0, 7); c.fill();
+  c.fillStyle = P.arbusto3; c.beginPath(); c.arc(i + 0.36, j + 0.34, 0.14, 0, 7); c.arc(i + 0.62, j + 0.42, 0.1, 0, 7); c.fill();
+  if (h % 4 === 0) { c.fillStyle = h % 8 === 0 ? '#f6d55c' : '#f08cb0'; c.beginPath(); c.arc(i + 0.3 + (h % 5) * 0.1, j + 0.55, 0.05, 0, 7); c.arc(i + 0.62, j + 0.35 + (h % 3) * 0.1, 0.05, 0, 7); c.fill(); }
   c.globalAlpha = 1;
 }
 
