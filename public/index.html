@@ -54,6 +54,11 @@ canvas{image-rendering:pixelated}
 .perso-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .perso-lista li{display:flex;align-items:center;gap:8px}
 .perso-mini{image-rendering:auto;flex:none}
+.carteira{display:flex;justify-content:flex-end;margin-bottom:8px}
+.carteira button{min-height:44px;padding:0 14px;font-weight:700}
+.carteira-lista{margin:0;padding-left:1.1rem;display:grid;gap:4px;text-align:left}
+.carteira-nota{color:var(--suave,#6b6480);font-size:.85rem}
+.modal-moedas{font-weight:700;margin:4px 0}
 #jogo-casa{--largura:44rem}
 .cas-tela{width:100%;aspect-ratio:16/9;display:block;border-radius:var(--raio);background:#241d31;touch-action:manipulation}
 .cas-comodos{display:flex;flex-wrap:wrap;gap:var(--e1)}
@@ -327,6 +332,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 .frota li.fora{text-decoration:line-through;color:var(--suave)}
 </style>
 <main class="jogo hidden" id="tela-jogos">
+  <div class="carteira"><button type="button" id="carteira-abrir" aria-label="Minhas moedas">🪙 <span id="carteira-saldo">0</span> moedas</button></div>
   <nav id="menu-jogos" class="menu-jogos" aria-label="Escolha um jogo"></nav>
   <div id="barra-jogo" class="barra hidden">
     <button type="button" id="sair-jogo">← Jogos</button>
@@ -706,6 +712,7 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="esconde-casa.js"></script>
 <script src="esconde-casa-online.js"></script>
 <script src="quarto.js"></script>
+<script src="moedas.js"></script>
 <script src="modal.js"></script>
 <script src="perfis.js"></script>
 </body>

@@ -21,7 +21,7 @@ const Modal = (() => {
 
   function fechar() { aberto?.close(); }
 
-  function mostrar({ icone = '🎉', titulo, texto = '', festa = false, botao = 'Continuar', aoFechar } = {}) {
+  function mostrar({ icone = '🎉', titulo, texto = '', extra = [], festa = false, botao = 'Continuar', aoFechar } = {}) {
     fechar();
     const anterior = document.activeElement;
     const ok = el('button', { type: 'button', textContent: botao, onclick: fechar });
@@ -30,6 +30,7 @@ const Modal = (() => {
       el('p', { className: 'modal-icone', ariaHidden: 'true', textContent: icone }),
       el('h2', { id: 'modal-titulo', textContent: titulo }),
       ...(texto ? [el('p', { className: 'modal-texto', textContent: texto })] : []),
+      ...extra.map(t => el('p', { className: 'modal-moedas', textContent: t })),
       ok);
     caixa.setAttribute('aria-labelledby', 'modal-titulo');
     caixa.addEventListener('click', e => { if (e.target === caixa) fechar(); });   // toque fora fecha
@@ -69,7 +70,8 @@ const Modal = (() => {
     jaMostrado.set(elemento, texto);
     setTimeout(() => {   // dá um instante para ver o tabuleiro final antes do modal
       if (!elemento.isConnected || !visivel(elemento) || elemento.innerText.trim() !== texto) return;
-      mostrar({ ...classificar(texto), texto: limpar(texto) });
+      const cl = classificar(texto), premio = typeof Moedas !== 'undefined' ? Moedas.premiar(cl, texto) : null;   // moedas.js
+      mostrar({ ...cl, texto: limpar(texto), extra: premio ? [`+${premio.ganho} 🪙 moedas`, ...premio.linhas] : [] });
     }, 700);
   }
 
