@@ -6,6 +6,7 @@ const RedeJogos = (() => {
   let ws = null;
   let handlers = null;
   let codigoAtual = null;
+  let tentativa = 0; // muda a cada desconexão: cancela uma entrada que ainda estava sendo conferida
 
   function wsUrl(codigo, opcoes = {}) {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -31,8 +32,22 @@ const RedeJogos = (() => {
     };
   }
 
-function conectar(codigo, callbacks = {}, opcoes = {}) {
+// Só entra em sala que já foi criada: código digitado errado não abre uma sala vazia.
+  async function conferirSala(codigo) {
+    const resp = await fetch(`/api/sala/info?codigo=${encodeURIComponent(codigo)}`);
+    if (resp.status === 404 || resp.status === 400) {
+      const erro = new Error('Sala não encontrada.');
+      erro.aviso = 'Não existe sala com esse código. Confira as letras.';
+      throw erro;
+    }
+    if (!resp.ok) throw new Error('Não foi possível conferir a sala.');
+  }
+
+  async function conectar(codigo, callbacks = {}, opcoes = {}) {
     desconectar();
+    const minhaTentativa = tentativa;
+    await conferirSala(String(codigo || '').trim().toUpperCase());
+    if (minhaTentativa !== tentativa) throw new Error('Entrada cancelada.');
     codigoAtual = String(codigo || '').trim().toUpperCase();
     const cb = callbacks || {};
     handlers = cb;
@@ -73,6 +88,7 @@ function conectar(codigo, callbacks = {}, opcoes = {}) {
   }
 
   function desconectar() {
+    tentativa++;
     handlers = null;
     codigoAtual = null;
     if (ws) {

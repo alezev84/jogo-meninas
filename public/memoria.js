@@ -149,7 +149,7 @@ function garantirCaixaOnlineMem() {
       el('input', {
         id: 'mem-codigo-input',
         type: 'text',
-        maxLength: 6,
+        maxLength: 4,
         placeholder: 'CÓDIGO',
         ariaLabel: 'Código da sala de memória',
         style: 'text-transform:uppercase;text-align:center;font:600 1rem Fredoka,system-ui,sans-serif;min-height:var(--toque);border:2px solid var(--borda);border-radius:var(--raio);background:var(--cartao);color:var(--texto)',
@@ -470,9 +470,9 @@ async function entrarSalaMemoria(codigo) {
   } catch (err) {
     console.error(err);
     onlineMem.ativo = false;
-    onlineMem.status = 'Não foi possível entrar na sala.';
+    onlineMem.status = err.aviso ?? 'Não foi possível entrar na sala.';
     atualizarCaixaOnlineMem();
-    avisar('Não foi possível entrar na sala.');
+    avisar(err.aviso ?? 'Não foi possível entrar na sala.');
   }
 }
 
@@ -551,7 +551,7 @@ $('mem-outra').addEventListener('click', () => {
 
 JOGOS.memoria = {
   nome: 'Memória',
-  icone: '🃏',
+  icone: '🧠',
   ajuda: [
     'Toque em duas cartas para virar.',
     'Se forem iguais, o par fica aberto e você joga de novo.',

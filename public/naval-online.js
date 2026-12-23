@@ -54,7 +54,7 @@ const NavalOnline = (() => {
       }, { jogo: 'naval', maxJogadores: 2, nome: p.lista.find(x => x.id === p.ativo)?.apelido ?? '' });
     } catch (erro) {
       console.error(erro);
-      if (sessao === c) falhar('Não deu para conectar. Confira a internet e o código.');
+      if (sessao === c) falhar(erro.aviso ?? 'Não deu para conectar. Confira a internet e o código.');
     }
   }
 

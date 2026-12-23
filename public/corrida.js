@@ -73,7 +73,7 @@ const Corrida = (() => {
       }, { jogo: c.id, maxJogadores: 4, nome: meuApelido() });
     } catch (erro) {
       console.error(erro);
-      if (sessao === c) falhar('Não deu para conectar. Confira a internet e o código.');
+      if (sessao === c) falhar(erro.aviso ?? 'Não deu para conectar. Confira a internet e o código.');
     }
   }
 

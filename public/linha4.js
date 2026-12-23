@@ -75,9 +75,10 @@ function garantirCaixaOnline4() {
       el('input', {
         id: 'liga-codigo-input',
         type: 'text',
-        maxlength: 6,
+        maxLength: 4,
         placeholder: 'CÓDIGO',
-        'aria-label': 'Código da sala',
+        ariaLabel: 'Código da sala, 4 letras ou números',
+        autocomplete: 'off',
         style: 'text-transform:uppercase;text-align:center;font:600 1rem Fredoka,system-ui,sans-serif;min-height:var(--toque);border:2px solid var(--borda);border-radius:var(--raio);background:var(--cartao);color:var(--texto)',
       }),
       el('button', { type: 'button', id: 'liga-entrar-sala', textContent: '🔗 Entrar' }),
@@ -144,9 +145,9 @@ async function entrarSala4(codigo) {
   } catch (err) {
     console.error(err);
     online4.ativo = false;
-    online4.status = 'Não foi possível entrar na sala.';
+    online4.status = err.aviso ?? 'Não foi possível entrar na sala.';
     atualizarCaixaOnline4();
-    avisar('Não foi possível entrar na sala.');
+    avisar(err.aviso ?? 'Não foi possível entrar na sala.');
   }
 }
 

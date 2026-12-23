@@ -47,7 +47,7 @@ const XadrezOnline = (() => {
       }, { jogo: 'xadrez', maxJogadores: 4, nome: p.lista.find(x => x.id === p.ativo)?.apelido ?? '' });
     } catch (erro) {
       console.error(erro);
-      if (sessao === c) falhar('Não deu para conectar. Confira a internet e o código.');
+      if (sessao === c) falhar(erro.aviso ?? 'Não deu para conectar. Confira a internet e o código.');
     }
   }
 

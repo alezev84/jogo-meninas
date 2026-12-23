@@ -246,7 +246,7 @@ export class SalaDO {
     }
 
     if (url.pathname === '/info') {
-      this.aplicarConfigSePreciso({});
+      if (!this.configurado) return Response.json({ existe: false }, { status: 404 });
       return Response.json({
         existe: true,
         jogo: this.jogo,
@@ -263,10 +263,8 @@ export class SalaDO {
       return new Response('Esperado WebSocket', { status: 426 });
     }
 
-    this.aplicarConfigSePreciso({
-      jogo: url.searchParams.get('jogo') || undefined,
-      maxJogadores: url.searchParams.get('max') || undefined,
-    });
+    // Sala só nasce em /api/sala/criar; entrar com código que não existe é recusado.
+    if (!this.configurado) return new Response('Sala não encontrada', { status: 404 });
 
     const ocupados = this.assentosOcupados();
     let papel = 0; // 0 = espectador
@@ -1365,6 +1363,12 @@ export default {
       }));
 
       return Response.json({ codigo, jogo, maxJogadores });
+    }
+
+    if (url.pathname === '/api/sala/info') {
+      const codigo = (url.searchParams.get('codigo') || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,8}$/.test(codigo)) return Response.json({ existe: false }, { status: 400 });
+      return env.SALAS.get(env.SALAS.idFromName(codigo)).fetch('https://sala.internal/info');
     }
 
     if (url.pathname === '/ws/sala') {
