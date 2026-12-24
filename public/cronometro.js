@@ -110,6 +110,7 @@ $('cr-outra').addEventListener('click', crNova);
 function crAjustesTela() {
   const caixa = $('cr-ajustes');
   caixa.replaceChildren(escolha(crAjustes, 'Nível', 'crNivel', Object.entries(CR_NIVEIS).map(([id, x]) => [id, x.nome])));
+  caixa.append(el('button', { type: 'button', textContent: '🏁 Corrida online', onclick: () => Corrida.abrir('cronometro') }));
   caixa.onchange = crNova;
 }
 
@@ -119,8 +120,9 @@ JOGOS.cronometro = {
     'O jogo pede um tempo, por exemplo “Pare em 5,0 s”.',
     'Toque em Começar e depois em PARAR quando achar que passou esse tempo.',
     'Quanto mais perto do tempo pedido, melhor. Ganha quem tiver o menor erro total nas 5 rodadas.',
+    'Corrida online: mesmos tempos para todos, cada um no seu aparelho.',
     'Fácil: o relógio aparece. Difícil: não aparece — conte de cabeça!',
   ],
   iniciar() { crAjustesTela(); crNova(); },
-  parar() { cancelAnimationFrame(cr?.quadro); },
+  parar() { Corrida.fechar(); cancelAnimationFrame(cr?.quadro); },
 };

@@ -213,7 +213,11 @@ canvas{image-rendering:pixelated}
   .mesa.muitas .carta::before{font-size:1.25rem}
   .mesa.muitas .carta.aberta span{display:none} /* o nome segue no aria-label */
 }
-/* Corrida online (quiz e tabuada) */
+/* Aviso de queda de conexão (rede.js) */
+#faixa-rede{position:fixed;inset:auto 16px 16px;z-index:50;margin:0;padding:8px 16px;text-align:center;background:var(--texto);color:var(--fundo);border-radius:var(--raio);pointer-events:none}
+#faixa-rede:empty{opacity:0;padding:0}
+
+/* Corrida online (quiz, tabuada e cronômetro) */
 .em-corrida>:not(.corrida){display:none!important}
 .corrida-sala strong{font-size:1.5rem;letter-spacing:.1em}
 .corrida-lista{list-style:none;padding:0;display:grid;gap:var(--e1)}

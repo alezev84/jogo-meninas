@@ -4,7 +4,7 @@
    Cada jogo entra com um item em CORRIDAS: { campos(), gerar(total), sortearDepois? } */
 
 const QTDS_CORRIDA = ['8', '10', '15'];
-const ajustesCorrida = { corQtd: '10', corMateria: 'misto', corAno: 'facil', corNivel: 'facil' };
+const ajustesCorrida = { corQtd: '10', corMateria: 'misto', corAno: 'facil', corNivel: 'facil', corCr: 'facil' };
 
 const CORRIDAS = {
   quiz: {
@@ -17,6 +17,11 @@ const CORRIDAS = {
   tabuada: {
     campos: () => [escolha(ajustesCorrida, 'Nível', 'corNivel', Object.entries(NIVEIS).map(([id, n]) => [id, n.nome]))],
     gerar: total => sortearContas(ajustesCorrida.corNivel, total).map(([a, b]) => ({ texto: `${a} × ${b}`, certa: String(a * b) })),
+  },
+  cronometro: {
+    rodadas: CR_RODADAS,   // quantidade fixa: não mostra a escolha "Perguntas"
+    campos: () => [escolha(ajustesCorrida, 'Nível', 'corCr', Object.entries(CR_NIVEIS).map(([id, n]) => [id, n.nome]))],
+    gerar: () => crAlvos().map(s => ({ texto: `Pare em ${crSeg(s * 1000).slice(0, -1)} s`, certa: '', alvo: s * 1000, nivel: ajustesCorrida.corCr })),
   },
 };
 
@@ -69,7 +74,7 @@ const Corrida = (() => {
       if (sessao !== c) return;
       await RedeJogos.conectar(sala, {
         onMensagem: msg => { if (sessao === c) receber(sala, msg); },
-        onFechar: () => { if (sessao === c && c.sala) { c.sala = ''; c.estado = null; falhar('A conexão caiu. Entre de novo com o código.'); } },
+        onFechar: ev => { if (sessao === c && c.sala) { c.sala = ''; c.estado = null; falhar(ev?.aviso ?? 'A conexão caiu. Entre de novo com o código.'); } },
       }, { jogo: c.id, maxJogadores: 4, nome: meuApelido() });
     } catch (erro) {
       console.error(erro);
@@ -98,7 +103,7 @@ const Corrida = (() => {
 
   function novaRodada(faltam) {
     c.rodada = c.estado.rodada;
-    c.resposta = ''; c.trava = false; c.chave = '';
+    c.resposta = ''; c.trava = false; c.chave = ''; c.inicioCr = 0;
     c.largada = performance.now() + faltam;
     clearTimeout(c.espera);
     clearInterval(c.relogio);
@@ -115,7 +120,7 @@ const Corrida = (() => {
   function comecar() {
     if (c.conectados.length < 2) return avisar('Espere pelo menos mais 1 pessoa entrar na sala.');
     try {
-      const qtd = Number(ajustesCorrida.corQtd);
+      const qtd = CORRIDAS[c.id].rodadas ?? Number(ajustesCorrida.corQtd);
       const perguntas = CORRIDAS[c.id].gerar(qtd);
       if (!perguntas.length) throw new Error('sem perguntas');
       if (perguntas.length < qtd) avisar(`Essa matéria tem ${perguntas.length} perguntas. Use "Misturado" para ${qtd}.`);
@@ -180,6 +185,35 @@ const Corrida = (() => {
     ];
   }
 
+  const campoQtd = () => CORRIDAS[c.id].rodadas ? [] : [escolha(ajustesCorrida, 'Perguntas', 'corQtd', QTDS_CORRIDA.map(q => [q, q]))];
+  const resultado = p => c.id === 'cronometro' ? `erro total ${crSeg(p.tempo)} s` : `${p.acertos}/${total()} em ${segundos(p.tempo)}`;
+
+  /* ---------- Cronômetro: o tempo é medido neste aparelho ---------- */
+  function telaCronometro(eu) {
+    const p = c.estado.perguntas[eu.n];
+    const visivel = CR_NIVEIS[p.nivel].visivelMs > 0;
+    const relogio = el('p', { className: 'cr-relogio', ariaHidden: 'true', textContent: '0,00' });
+    const retorno = el('p', { role: 'status' });
+    retorno.dataset.retorno = '';
+    const rodar = () => {   // continua de onde estava se a tela for redesenhada
+      if (!c?.inicioCr || !relogio.isConnected) return;
+      relogio.textContent = visivel ? crSeg(performance.now() - c.inicioCr) : '? ? ?';
+      requestAnimationFrame(rodar);
+    };
+    const b = botao(c.inicioCr ? '⏹ PARAR' : '▶ Começar', () => {
+      if (c.trava) return;
+      if (!c.inicioCr) { c.inicioCr = performance.now(); b.textContent = '⏹ PARAR'; rodar(); return; }
+      const medido = performance.now() - c.inicioCr;
+      if (!RedeJogos.enviar({ tipo: 'corrida_resposta', rodada: c.rodada, n: eu.n, resposta: medido })) return avisar('Sem conexão com a sala.');
+      c.inicioCr = 0; c.trava = true; b.disabled = true;
+      relogio.textContent = crSeg(medido);
+      retorno.textContent = `Erro de ${crSeg(crErro(p.alvo, medido))} s. ${crComentario(crErro(p.alvo, medido))}`;
+      c.espera = setTimeout(() => { c.trava = false; c.chave = ''; desenhar(); }, 1500);
+    }, { className: 'cr-botao' });
+    requestAnimationFrame(rodar);
+    return [el('p', { textContent: `Rodada ${eu.n + 1} de ${total()}` }), el('p', { className: 'cr-alvo', textContent: p.texto }), relogio, b, retorno];
+  }
+
   function telaSala() {
     const lidero = c.eu === c.anfitriao;
     return [
@@ -188,7 +222,7 @@ const Corrida = (() => {
       ...(c.eu === 0 ? [el('p', { textContent: 'A sala está cheia: você só assiste.' })]
         : lidero ? [
           ...CORRIDAS[c.id].campos(),
-          escolha(ajustesCorrida, 'Perguntas', 'corQtd', QTDS_CORRIDA.map(q => [q, q])),
+          ...campoQtd(),
           botao('▶️ Começar corrida', comecar, { disabled: c.conectados.length < 2 }),
         ] : [el('p', { textContent: 'Quem criou a sala escolhe o nível e dá a largada.' })]),
     ];
@@ -223,11 +257,11 @@ const Corrida = (() => {
       el('h3', { role: 'status', textContent: empate ? 'Empate! 🤝' : `${nomeDe(a)} venceu! 🏆` }),
       el('ol', { className: 'corrida-lista' }, ...ordem.map((p, i) => el('li', {},
         el('span', { textContent: `${i + 1}º ${nomeDe(p)}` }),
-        el('span', { textContent: p.terminou ? `${p.acertos}/${total()} em ${segundos(p.tempo)}` : 'não terminou' }),
+        el('span', { textContent: p.terminou ? resultado(p) : 'não terminou' }),
       ))),
       ...(c.eu === c.anfitriao ? [
         ...CORRIDAS[c.id].campos(),
-        escolha(ajustesCorrida, 'Perguntas', 'corQtd', QTDS_CORRIDA.map(q => [q, q])),
+        ...campoQtd(),
         botao('🔄 Outra corrida', comecar, { disabled: c.conectados.length < 2 }),
       ] : [el('p', { textContent: 'Espere quem criou a sala começar outra.' })]),
     ];
@@ -261,8 +295,8 @@ const Corrida = (() => {
         n.dataset.relogio = '';
         return [el('p', { textContent: 'Prepare-se!' }), n];
       },
-      esperando: () => [el('p', { role: 'status', textContent: `Você terminou: ${eu.acertos}/${total()} em ${segundos(eu.tempo)}. Esperando os outros…` }), lista()],
-      pergunta: () => [...telaPergunta(eu), lista()],
+      esperando: () => [el('p', { role: 'status', textContent: `Você terminou: ${resultado(eu)}. Esperando os outros…` }), lista()],
+      pergunta: () => [...(c.id === 'cronometro' ? telaCronometro(eu) : telaPergunta(eu)), lista()],
     }[tela]();
 
     c.painel.replaceChildren(

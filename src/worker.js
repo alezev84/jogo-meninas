@@ -54,7 +54,13 @@ const LINS = 6;
 const CODIGOS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_JOGADORES_PADRAO = 4;
 const MAX_JOGADORES_TETO = 6;
-const JOGOS_CORRIDA = ['quiz', 'tabuada'];
+const JOGOS_CORRIDA = ['quiz', 'tabuada', 'cronometro'];
+// Quem cai tem este tempo para voltar ao mesmo lugar. Depois disso a partida é cancelada (sem derrota).
+const VOLTA_MS = 60000;
+// Jogos que travam se um participante some. Nos outros, a partida segue sem a pessoa.
+const CANCELA_SE_SAIR = ['linha4', 'memoria', 'xadrez', 'maumau', 'pif', 'naval', 'pistas', 'arremesso'];
+// Códigos de fechamento combinados com public/rede.js
+const FECHOU_SAIR = 4000, FECHOU_TROCA = 4001, FECHOU_CANCELADA = 4002;
 const CONTAGEM_MS = 3000;
 const MAX_PERGUNTAS = 15;
 const TEMPOS_XADREZ = [0, 3, 5, 10]; // minutos; 0 = sem relógio
@@ -123,6 +129,8 @@ export class SalaDO {
     this.pos = {};   // esconde-esconde: posições ao vivo (não salvas; os aparelhos mandam de novo)
     this.ultSnap = 0;
     this.olhando = null;   // casa: o que o procurador acabou de examinar
+    this.donos = {};     // lugar -> identificação do aparelho que o ocupa
+    this.ausentes = {};  // lugar -> quando a conexão caiu
     this.looks = {};   // esconde-esconde: personagem de cada pessoa { look, r (roupa), c (cor), ok (pronto) }
     this.acordou = true;   // casa: a sala acabou de (re)acordar; as posições guardadas podem estar velhas
 
@@ -134,8 +142,9 @@ export class SalaDO {
   }
 
   salvar() {
-    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos, looks } = this;
-    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos, looks });
+    if (!this.configurado) return Promise.resolve(); // sala encerrada não é recriada
+    const { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos, looks, donos, ausentes } = this;
+    return this.ctx.storage.put('sala', { configurado, jogo, maxJogadores, estado, segredo, respostas, frotas, itens, vistas, pos, looks, donos, ausentes });
   }
 
   aplicarConfigSePreciso(params) {
@@ -211,6 +220,40 @@ export class SalaDO {
     return new Set(this.jogadoresConectados().map(j => j.jogador));
   }
 
+  // Tempo que resta para cada ausente voltar (só quem ainda está dentro do prazo).
+  restaAusentes() {
+    const agora = Date.now();
+    return Object.fromEntries(Object.entries(this.ausentes)
+      .map(([j, desde]) => [j, VOLTA_MS - (agora - desde)])
+      .filter(([, resta]) => resta > 0));
+  }
+
+  // Há uma partida em andamento que depende deste lugar?
+  travaSemEle(j) {
+    const e = this.estado;
+    if (!CANCELA_SE_SAIR.includes(this.jogo)) return false;
+    switch (this.jogo) {
+      case 'linha4': return !e.fim && e.tab.some(Boolean) && j <= 2;
+      case 'memoria': return Boolean(e.cartas?.length) && e.achadas.length < e.cartas.length && Boolean(e.ordemJogadores?.includes(j));
+      case 'xadrez': return e.fase === 'jogando' && (e.brancas === j || e.pretas === j);
+      case 'maumau':
+      case 'pif': return e.fase === 'jogando' && this.segredo?.jogo.fase !== 'fim' && Boolean(this.segredo?.assentos.includes(j));
+      case 'naval': return (e.fase === 'arrumando' || e.fase === 'jogando') && e.lados.includes(j);
+      case 'pistas': return e.fase === 'jogando' && e.lados.includes(j);
+      case 'arremesso': return Boolean((e.chave && !e.chave.fim) || (e.fase === 'jogando' && e.duelo.includes(j)));
+      default: return false;
+    }
+  }
+
+  async cancelarSala(motivo) {
+    this.broadcast({ tipo: 'sala_cancelada', motivo });
+    this.configurado = false;
+    Object.assign(this, { donos: {}, ausentes: {}, segredo: undefined, respostas: undefined, frotas: undefined, itens: undefined, vistas: undefined, looks: {} });
+    for (const ws of this.socketsAtivos()) ws.close(FECHOU_CANCELADA, 'cancelada');
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
   anfitriaoAtual() {
     const conectados = this.jogadoresConectados();
     return conectados.length ? conectados[0].jogador : 1;
@@ -225,6 +268,7 @@ export class SalaDO {
       estado: this.estado,
       relogio: this.relogio(),
       jogadoresConectados: this.jogadoresConectados(),
+      ausentes: this.restaAusentes(),
       ...(this.jogo === 'esconde' || this.jogo === 'casa' ? { ...this.esdExtra(), looks: this.looks } : {}),
       ...(this.jogo === 'adedonha' ? { resta: Math.max(0, (this.estado.prazo ?? 0) - Date.now()) } : {}),
       ...extra,
@@ -266,13 +310,26 @@ export class SalaDO {
     // Sala só nasce em /api/sala/criar; entrar com código que não existe é recusado.
     if (!this.configurado) return new Response('Sala não encontrada', { status: 404 });
 
+    // O mesmo aparelho volta para o mesmo lugar; lugar de quem caiu fica reservado durante o prazo.
+    const id = (url.searchParams.get('id') || '').slice(0, 40);
     const ocupados = this.assentosOcupados();
-    let papel = 0; // 0 = espectador
-    for (let vaga = 1; vaga <= this.maxJogadores; vaga++) {
-      if (!ocupados.has(vaga)) {
-        papel = vaga;
-        break;
+    const reservados = this.restaAusentes();
+    let papel = Number(Object.keys(this.donos).find(j => id && this.donos[j] === id) ?? 0); // 0 = espectador
+    if (papel) {
+      for (const antigo of this.socketsAtivos()) {   // conexão velha que o celular deixou pendurada
+        if (this.jogadorDoSocket(antigo) !== papel) continue;
+        antigo.serializeAttachment({ jogador: 0, nome: '', trocado: true });
+        antigo.close(FECHOU_TROCA, 'substituido');
       }
+    } else {
+      for (let vaga = 1; vaga <= this.maxJogadores; vaga++) {
+        if (!ocupados.has(vaga) && !reservados[vaga]) { papel = vaga; break; }
+      }
+    }
+    if (papel) {
+      this.donos[papel] = id;
+      delete this.ausentes[papel];
+      this.salvar();
     }
 
     const nomeBruto = (url.searchParams.get('nome') || '').trim().slice(0, 24);
@@ -293,6 +350,7 @@ export class SalaDO {
       anfitriao: this.anfitriaoAtual(),
       estado: this.estado,
       jogadoresConectados: this.jogadoresConectados(),
+      ausentes: this.restaAusentes(),
     });
 
     this.broadcast(this.payloadSala());
@@ -358,6 +416,7 @@ export class SalaDO {
         .map(p => ({
           texto: String(p?.texto ?? '').slice(0, 200),
           certa: String(p?.certa ?? '').slice(0, 80),
+          ...(this.jogo === 'cronometro' ? { alvo: Math.min(10000, Math.max(3000, Number(p?.alvo) || 3000)), nivel: p?.nivel === 'dificil' ? 'dificil' : 'facil' } : {}),
           ...(Array.isArray(p?.opcoes) ? { opcoes: p.opcoes.slice(0, 4).map(o => String(o).slice(0, 80)) } : {}),
         }));
       if (!perguntas.length) return erro('Não recebi as perguntas.');
@@ -381,9 +440,17 @@ export class SalaDO {
       // n confere a ordem: resposta repetida ou atrasada é ignorada
       if (!eu || msg.rodada !== e.rodada || msg.n !== eu.n || eu.n >= e.perguntas.length) return;
       if (Date.now() < e.inicio - 500) return;
-      if (String(msg.resposta) === e.perguntas[eu.n].certa) eu.acertos++;
-      eu.n++;
-      eu.tempo = Math.max(0, Date.now() - e.inicio);
+      if (this.jogo === 'cronometro') {
+        // o tempo é medido no aparelho; vence o menor erro somado (fica em `tempo`, que desempata a ordem)
+        const medido = Number(msg.resposta);
+        if (!(medido >= 0 && medido <= 60000)) return;
+        eu.tempo += Math.round(Math.abs(medido - e.perguntas[eu.n].alvo));
+        eu.n++;
+      } else {
+        if (String(msg.resposta) === e.perguntas[eu.n].certa) eu.acertos++;
+        eu.n++;
+        eu.tempo = Math.max(0, Date.now() - e.inicio);
+      }
       await this.salvar();
       this.broadcast(this.payloadSala({ faltam: Math.max(0, e.inicio - Date.now()) }));
     }
@@ -1291,6 +1358,14 @@ export class SalaDO {
 
     const quem = this.jogadorDoSocket(ws);
 
+    if (!this.configurado) return;
+
+    // Quem ficou na sala avisa que o prazo de volta acabou; a sala confere o relógio.
+    if (msg?.tipo === 'sala_expirou') {
+      const venceu = Object.entries(this.ausentes).some(([j, desde]) => Date.now() - desde >= VOLTA_MS - 1000 && this.travaSemEle(Number(j)));
+      return venceu ? this.cancelarSala('A outra pessoa não voltou. Partida cancelada, sem derrota.') : undefined;
+    }
+
     if (JOGOS_CARTAS.includes(this.jogo)) return this.tratarMensagemCartas(ws, quem, msg);
 
     if (this.jogo === 'xadrez') return this.tratarMensagemXadrez(ws, quem, msg);
@@ -1329,16 +1404,26 @@ export class SalaDO {
     }
   }
 
-  webSocketClose(ws) {
+  webSocketClose(ws, codigo) {
     try { ws.close(); } catch {}
+    const meta = this.metaDoSocket(ws);
+    if (!this.configurado || meta.trocado) return;
+    const j = meta.jogador;
+    if (j && !this.assentosOcupados().has(j)) {
+      if (codigo === FECHOU_SAIR) {   // saiu porque quis: libera na hora
+        delete this.donos[j];
+        delete this.ausentes[j];
+        if (this.travaSemEle(j)) return this.cancelarSala(`${meta.nome} saiu. Partida cancelada, sem derrota.`);
+      } else this.ausentes[j] = Date.now();   // caiu: guarda o lugar
+      this.salvar();
+    }
     if (this.jogo === 'esconde') this.aoSairEsconde();
     if (this.jogo === 'casa') this.aoSairCasa();
     this.broadcast(this.payloadSala());
   }
 
   webSocketError(ws) {
-    try { ws.close(); } catch {}
-    this.broadcast(this.payloadSala());
+    this.webSocketClose(ws);
   }
 }
 

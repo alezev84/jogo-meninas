@@ -47,7 +47,7 @@ const EsdOnline = (() => {
       const p = Dados.perfis();
       await RedeJogos.conectar(sala, {
         onMensagem: msg => { if (sessao === c) receber(sala, msg); },
-        onFechar: () => { if (sessao === c && c.sala) falhar('A conexão caiu. Entre de novo com o código.'); },
+        onFechar: ev => { if (sessao === c && c.sala) { c.sala = ''; falhar(ev?.aviso ?? 'A conexão caiu. Entre de novo com o código.'); } },
       }, { jogo: 'esconde', maxJogadores: 4, nome: p.lista.find(x => x.id === p.ativo)?.apelido ?? '' });
     } catch (erro) {
       console.error(erro);
