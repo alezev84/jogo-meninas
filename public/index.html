@@ -461,6 +461,34 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
     </div>
   </section>
 
+  <section id="jogo-arena" class="pilha hidden" aria-label="Arena">
+    <div id="arn-inicio" class="pilha">
+      <p id="arn-inicio-texto" role="status"></p>
+      <button type="button" id="arn-comecar">▶️ Começar</button>
+    </div>
+    <div id="arn-jogo" class="pilha hidden">
+      <div class="placar"><p id="arn-fase"></p><p id="arn-resto"></p></div>
+      <p id="arn-skills"></p>
+      <div class="arn-barras">
+        <label>Vida <span id="arn-hp-n"></span><progress id="arn-hp" max="120" value="120"></progress></label>
+        <label>Mana <span id="arn-mp-n"></span><progress id="arn-mp" max="60" value="60"></progress></label>
+        <label>Especial <span id="arn-esp-n"></span><progress id="arn-esp" max="100" value="0"></progress></label>
+      </div>
+      <canvas id="arn-tela" class="esd-tela" tabindex="0" role="img" aria-label="Arena vista de cima. Use as setas ou W A S D para andar e Espaço para atacar."></canvas>
+      <div class="arn-controles">
+        <div class="cas-mover"><div id="arn-analogico" class="esd-analogico" role="presentation" data-nome="Andar"><span class="knob"></span></div></div>
+        <div class="arn-acoes">
+          <button type="button" id="arn-atacar">⚔️ Atacar</button>
+          <button type="button" id="arn-especial">💥 Especial</button>
+          <button type="button" id="arn-curar">💚 Curar</button>
+        </div>
+      </div>
+      <p id="arn-resultado" role="status"></p>
+      <button type="button" id="arn-seguir" class="hidden"></button>
+      <button type="button" id="arn-reiniciar">🔄 Recomeçar da fase 1</button>
+    </div>
+  </section>
+
   <section id="jogo-casa" class="pilha hidden" aria-label="Esconde na casa">
     <div id="cas-ajustes" class="pilha"></div>
     <div id="cas-jogo" class="pilha hidden">
@@ -581,6 +609,20 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 #jogo-arremesso{--largura:40rem}
 #jogo-adedonha{--largura:64rem}
 #jogo-pistas{--largura:30rem}
+/* Arena */
+#jogo-arena{--largura:40rem}
+.arn-barras{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--e1);font-size:.875rem;font-weight:600}
+.arn-barras progress{width:100%;height:1rem;accent-color:#d94545}
+.arn-barras label:nth-child(2) progress{accent-color:#3d8bd4}
+.arn-barras label:nth-child(3) progress{accent-color:#f0a030}
+.arn-controles{display:flex;gap:var(--e2);align-items:center;padding-bottom:var(--e3);user-select:none;-webkit-user-select:none}
+.arn-acoes{flex:1;display:grid;grid-template-columns:repeat(2,1fr);gap:var(--e1)}
+.arn-acoes button{min-height:3.5rem;touch-action:none}
+#arn-atacar{grid-column:1/-1}
+.arn-acoes button:disabled{opacity:.5;cursor:default}
+#arn-tela{max-height:48vh}
+@media (hover:hover) and (pointer:fine){.arn-acoes{grid-template-columns:repeat(3,1fr)}#arn-atacar{grid-column:auto}}
+body:has(#tela-jogos:not(.hidden) #jogo-arena:not(.hidden) #arn-jogo:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
 .so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ps-categoria{text-align:center;font-weight:700;font-size:1.125rem}
 #ps-som[aria-pressed="false"]{color:var(--suave);border-style:dashed}
@@ -732,6 +774,8 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="esconde-online.js"></script>
 <script src="esconde-casa.js"></script>
 <script src="esconde-casa-online.js"></script>
+<script src="regras-arena.js"></script>
+<script src="arena.js"></script>
 <script src="quarto.js"></script>
 <script src="moedas.js"></script>
 <script src="modal.js"></script>
