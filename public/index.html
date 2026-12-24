@@ -407,6 +407,14 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
     <button type="button" id="nt-outra">🔄 Embaralhar de novo</button>
   </section>
 
+  <section id="jogo-luzes" class="pilha hidden" aria-label="Siga as Luzes">
+    <div id="lz-placar" class="placar"><p>Pontos: <strong id="lz-pontos">0</strong></p><p>Recorde: <strong id="lz-recorde">0</strong></p></div>
+    <p id="lz-status" role="status"></p>
+    <div id="lz-mesa" class="lz-mesa" role="group" aria-label="Botões de luz"></div>
+    <button type="button" id="lz-som" aria-pressed="true">🔊 Som ligado</button>
+    <div id="lz-ajustes" class="pilha"></div>
+  </section>
+
   <section id="jogo-cronometro" class="pilha hidden" aria-label="Cronômetro">
     <div id="cr-ajustes"></div>
     <div class="placar"><p>Rodada: <strong id="cr-rodada">1 de 5</strong></p><p>Melhor: <strong id="cr-recorde">—</strong></p></div>
@@ -587,6 +595,14 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 @keyframes ps-entra{from{opacity:0;transform:translateY(-.5rem)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.ps-dicas li[data-nova="true"]{animation:none}}
 #jogo-cronometro{--largura:26rem}
+#jogo-luzes{--largura:26rem}
+.lz-mesa{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;background:#35303f;border-radius:24px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.lz-mesa button{aspect-ratio:1;min-width:0;border-radius:16px;font-size:1.25rem;font-weight:700;touch-action:manipulation}
+.lz-botao{display:grid;place-content:center;border:4px solid var(--cor);background:color-mix(in srgb,var(--cor) 55%,#16131c);color:#fff;transition:background .1s,box-shadow .1s}
+.lz-botao small{font-size:.75rem;opacity:.85}
+.lz-botao.aceso{background:color-mix(in srgb,var(--cor) 55%,#fff);color:#16131c;border-color:#fff;box-shadow:0 0 24px var(--cor)}
+.lz-botao:disabled{opacity:.25}
+.lz-centro{border-radius:50%!important;font-size:2rem!important}
 .cr-alvo{font-size:1.5rem;font-weight:700;text-align:center}
 .cr-relogio{font-size:4rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;background:var(--cartao);border-radius:var(--raio);padding:var(--e2)}
 .cr-relogio.escondido{color:var(--suave)}
@@ -682,6 +698,7 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 <script src="jogo2048.js"></script>
 <script src="numeros.js"></script>
 <script src="cronometro.js"></script>
+<script src="luzes.js"></script>
 <script src="banco-pistas.js"></script>
 <script src="regras-pistas.js"></script>
 <script src="pistas.js"></script>
