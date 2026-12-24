@@ -4,8 +4,8 @@
 globalThis.RegrasArena = (() => {
   const E = globalThis.RegrasEsconde;
 
-  const HEROI = { hp: 120, mp: 60, esp: 100, vel: 4.1, dano: 20, def: 4, alcance: 1.55, arco: Math.PI * 0.85,
-    recargaAtaque: 0.36, custoCura: 20, cura: 32, recargaCura: 2, escudo: 2.5, mpPorSegundo: 3.5 };
+  const HEROI = { hp: 120, mp: 60, esp: 100, vel: 4.1, dano: 24, def: 4, alcance: 1.55, areaEspecial: 2.1, visao: 7, perdeAlvo: 10,
+    critico: 0.05, forcaCritico: 1.8, cargaEspecial: 20, recargaAtaque: 0.8, custoCura: 20, cura: 32, recargaCura: 2, escudo: 2.5, mpPorSegundo: 3.5 };
 
   // Para criar um monstro novo: uma entrada aqui e um desenho em arena.js
   const MONSTROS = {
@@ -13,7 +13,30 @@ globalThis.RegrasArena = (() => {
     morcego: { nome: 'Morcego', hp: 95,  dano: 13, vel: 2.7, faro: 7.5, alcance: 1.15, recarga: 1.0,  aviso: 0.4,  sp: 25, tam: 1.0 },
     ogro:    { nome: 'Ogro',    hp: 185, dano: 24, vel: 2.0, faro: 8.5, alcance: 1.35, recarga: 1.35, aviso: 0.65, sp: 55, tam: 1.35 },
   };
-  const PROGRESSO = { sp: 0, skillEspada: 1, skillDefesa: 1, golpes: 0, pancadas: 0 };
+  // Melhorias compradas com SP: cada nível custa mais, rende pouco e tem teto pela fase alcançada
+  const ATRIBUTOS = {
+    vida:    { nome: 'Vida', icone: '❤️', efeito: '+12 de vida' },
+    mana:    { nome: 'Mana', icone: '💧', efeito: '+8 de mana' },
+    forca:   { nome: 'Força', icone: '💪', efeito: '+2 de dano' },
+    defesa:  { nome: 'Defesa', icone: '🛡️', efeito: '-1 no dano recebido' },
+    critico: { nome: 'Crítico', icone: '🎯', efeito: '+4% de chance de golpe crítico' },
+    carga:   { nome: 'Especial', icone: '💥', efeito: 'carrega mais rápido' },
+  };
+  const NIVEL_MAX = 10;
+  const PROGRESSO = { sp: 0, skillEspada: 1, skillDefesa: 1, golpes: 0, pancadas: 0,
+    ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])) };
+
+  const custo = nivel => 50 + 25 * nivel;
+  const teto = fase => Math.min(NIVEL_MAX, fase);   // fase = a próxima a jogar
+  const maximos = p => ({ hp: HEROI.hp + 12 * p.vida, mp: HEROI.mp + 8 * p.mana, esp: HEROI.esp });
+  // Devolve o progresso novo, ou null se não puder comprar
+  function melhorar(p, atributo, fase) {
+    if (!Object.hasOwn(ATRIBUTOS, atributo) || p[atributo] >= teto(fase) || p.sp < custo(p[atributo])) return null;
+    return { ...p, sp: p.sp - custo(p[atributo]), [atributo]: p[atributo] + 1 };
+  }
+  // Progresso salvo pode estar velho ou mexido
+  const validar = bruto => Object.fromEntries(Object.entries(PROGRESSO).map(([k, padrao]) =>
+    [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? NIVEL_MAX : 1e6, Math.floor(bruto[k]))) : padrao]));
 
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   const angulo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -22,7 +45,10 @@ globalThis.RegrasArena = (() => {
   function criarFase(fase = 1, progresso = PROGRESSO) {
     const mapa = E.criarMapa({ tam: 'medio', dens: 'pouco', seed: 700 + fase * 37 });
     const heroi = { ...PROGRESSO, ...progresso, x: mapa.centro.x, y: mapa.centro.y, ang: Math.PI / 2,
-      hp: HEROI.hp, mp: HEROI.mp, esp: 0, ataque: 0, cura: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false };
+      hp: 0, mp: 0, esp: 0, ataque: 0, cura: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false, alvo: null };
+    const max = maximos(heroi);
+    heroi.hp = max.hp;
+    heroi.mp = max.mp;
 
     const lista = [
       ...Array(2 + Math.min(2, fase)).fill('gosma'),
@@ -56,7 +82,7 @@ globalThis.RegrasArena = (() => {
 
   function levarGolpe(s, bruto) {
     const h = s.heroi;
-    const def = HEROI.def + (h.skillDefesa - 1) * 1.5;
+    const def = HEROI.def + h.defesa + (h.skillDefesa - 1) * 1.5;
     const dano = Math.max(2, Math.round((bruto - def) * (s.t < h.escudoAte ? 0.5 : 1)));
     h.hp = Math.max(0, h.hp - dano);
     h.esp = Math.min(HEROI.esp, h.esp + 12);
@@ -72,7 +98,7 @@ globalThis.RegrasArena = (() => {
     s.t += dt;
     h.ataque = Math.max(0, h.ataque - dt);
     h.cura = Math.max(0, h.cura - dt);
-    h.mp = Math.min(HEROI.mp, h.mp + HEROI.mpPorSegundo * dt);
+    h.mp = Math.min(maximos(h).mp, h.mp + HEROI.mpPorSegundo * dt);
 
     const len = Math.hypot(entrada.x, entrada.y);
     if (len > 0.01) {
@@ -107,6 +133,8 @@ globalThis.RegrasArena = (() => {
       }
     }
 
+    atacarAlvo(s, eventos);
+
     // monstros não se empilham
     s.monstros.forEach((a, i) => s.monstros.slice(i + 1).forEach(b => {
       const d = dist(a, b);
@@ -122,34 +150,63 @@ globalThis.RegrasArena = (() => {
     .filter(m => dist(s.heroi, m) <= alcance && E.linhaLivre(s.mapa, s.heroi.x, s.heroi.y, m.x, m.y))
     .sort((a, b) => dist(s.heroi, a) - dist(s.heroi, b));
 
-  /* Golpe de espada. Vira sozinho para o monstro mais perto (ajuda no toque). Especial acerta em volta. */
-  function atacar(s, especial = false) {
-    const h = s.heroi;
+  /* ---------- alvo (como no Tibia): escolhe uma vez e o golpe se repete até o monstro cair ---------- */
+  // Toque no monstro: marca; tocar de novo no mesmo solta
+  function selecionar(s, id) {
+    if (s.fim || !s.monstros.some(m => m.id === id)) return;
+    s.heroi.alvo = s.heroi.alvo === id ? null : id;
+  }
+  // Botão: o primeiro aperto pega o mais perto à vista; os seguintes passam para o próximo
+  function proximoAlvo(s) {
     if (s.fim) return [];
-    if (especial ? h.esp < HEROI.esp : h.ataque > 0) return [];
-    const perto = aoAlcance(s, HEROI.alcance * (especial ? 1.45 : 1));
-    if (especial && !perto.length) return [{ tipo: 'longe' }];   // não desperdiça a barra
-    if (perto.length) h.ang = angulo(h, perto[0]);
-    const alvos = especial ? perto : perto.filter(m => Math.abs(E.difAngulo(angulo(h, m), h.ang)) <= HEROI.arco / 2);
+    const vistos = aoAlcance(s, HEROI.visao);
+    if (!vistos.length) return s.heroi.alvo === null ? [{ tipo: 'semAlvo' }] : [];
+    const i = vistos.findIndex(m => m.id === s.heroi.alvo);
+    s.heroi.alvo = vistos[(i + 1) % vistos.length].id;
+    return [];
+  }
 
+  function ferir(s, monstros, mult, especial) {
+    const h = s.heroi;
+    const base = (HEROI.dano + 2 * h.forca) * (1 + (h.skillEspada - 1) * 0.1) * mult;
+    const eventos = monstros.map(m => {
+      const critico = Math.random() < HEROI.critico + 0.04 * h.critico;
+      const valor = Math.round(base * (critico ? HEROI.forcaCritico : 1));
+      m.hp = Math.max(0, m.hp - valor);
+      m.feridoAte = s.t + 0.18;
+      if (m.hp === 0) h.sp += MONSTROS[m.tipo].sp;
+      return { tipo: 'acertou', x: m.x, y: m.y, valor, critico, especial };
+    });
     h.ataque = HEROI.recargaAtaque;
     h.golpeAte = s.t + 0.16;
     h.golpeEspecial = especial;
-    if (especial) h.esp = 0;
-    const dano = Math.round(HEROI.dano * (1 + (h.skillEspada - 1) * 0.1) * (especial ? 2.4 : 1));
-    const eventos = alvos.map(m => {
-      m.hp = Math.max(0, m.hp - dano);
-      m.feridoAte = s.t + 0.18;
-      if (m.hp === 0) h.sp += MONSTROS[m.tipo].sp;
-      return { tipo: 'acertou', x: m.x, y: m.y, valor: dano, especial };
-    });
-    if (alvos.length) {
-      if (!especial) h.esp = Math.min(HEROI.esp, h.esp + 18);
-      if (++h.golpes % 8 === 0) h.skillEspada++;
-    }
+    if (++h.golpes % 8 === 0) h.skillEspada++;
     s.monstros = s.monstros.filter(m => m.hp > 0);
+    if (!s.monstros.some(m => m.id === h.alvo)) h.alvo = null;
     if (!s.monstros.length) s.fim = 'vitoria';
     return eventos;
+  }
+
+  function atacarAlvo(s, eventos) {
+    const h = s.heroi, alvo = s.monstros.find(m => m.id === h.alvo);
+    if (s.fim || !alvo) return;
+    const d = dist(h, alvo);
+    if (d > HEROI.perdeAlvo) { h.alvo = null; return; }
+    if (d > HEROI.alcance || !E.linhaLivre(s.mapa, h.x, h.y, alvo.x, alvo.y)) return;   // continua marcado
+    h.ang = angulo(h, alvo);
+    if (h.ataque > 0) return;
+    h.esp = Math.min(HEROI.esp, h.esp + HEROI.cargaEspecial + 2 * h.carga);
+    eventos.push(...ferir(s, [alvo], 1, false));
+  }
+
+  /* Especial: acerta todos que estão em volta */
+  function especial(s) {
+    const h = s.heroi;
+    if (s.fim || h.esp < HEROI.esp) return [];
+    const perto = aoAlcance(s, HEROI.areaEspecial);
+    if (!perto.length) return [{ tipo: 'longe' }];   // não desperdiça a barra
+    h.esp = 0;
+    return ferir(s, perto, 2.4, true);
   }
 
   function curar(s) {
@@ -158,11 +215,11 @@ globalThis.RegrasArena = (() => {
     if (h.mp < HEROI.custoCura) return [{ tipo: 'semMana' }];
     const antes = h.hp;
     h.mp -= HEROI.custoCura;
-    h.hp = Math.min(HEROI.hp, h.hp + HEROI.cura);
+    h.hp = Math.min(maximos(h).hp, h.hp + HEROI.cura);
     h.escudoAte = s.t + HEROI.escudo;
     h.cura = HEROI.recargaCura;
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { HEROI, MONSTROS, PROGRESSO, criarFase, atualizar, atacar, curar, progressoDe };
+  return { HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, progressoDe };
 })();

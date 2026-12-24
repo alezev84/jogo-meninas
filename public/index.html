@@ -465,6 +465,13 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
     <div id="arn-inicio" class="pilha">
       <p id="arn-inicio-texto" role="status"></p>
       <button type="button" id="arn-comecar">▶️ Começar</button>
+      <button type="button" id="arn-novo" class="hidden"></button>
+    </div>
+    <div id="arn-melhorias" class="pilha hidden">
+      <h3>Acampamento</h3>
+      <p id="arn-sp" role="status"></p>
+      <ul id="arn-lista" class="arn-lista"></ul>
+      <button type="button" id="arn-ir"></button>
     </div>
     <div id="arn-jogo" class="pilha hidden">
       <div class="placar"><p id="arn-fase"></p><p id="arn-resto"></p></div>
@@ -485,7 +492,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
       </div>
       <p id="arn-resultado" role="status"></p>
       <button type="button" id="arn-seguir" class="hidden"></button>
-      <button type="button" id="arn-reiniciar">🔄 Recomeçar da fase 1</button>
+      <button type="button" id="arn-acampar">🏕️ Sair da fase e ir ao acampamento</button>
     </div>
   </section>
 
@@ -621,6 +628,11 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 #arn-atacar{grid-column:1/-1}
 .arn-acoes button:disabled{opacity:.5;cursor:default}
 #arn-tela{max-height:48vh}
+.arn-lista{list-style:none;padding:0;display:grid;gap:var(--e1)}
+.arn-lista li{display:flex;justify-content:space-between;align-items:center;gap:var(--e2);text-align:left;background:var(--cartao);border-radius:var(--raio);padding:var(--e1) var(--e2)}
+.arn-lista small{display:block;color:var(--suave)}
+.arn-lista button{flex:none;min-width:6.5rem}
+.arn-lista button:disabled{opacity:.5;cursor:default}
 @media (hover:hover) and (pointer:fine){.arn-acoes{grid-template-columns:repeat(3,1fr)}#arn-atacar{grid-column:auto}}
 body:has(#tela-jogos:not(.hidden) #jogo-arena:not(.hidden) #arn-jogo:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
 .so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

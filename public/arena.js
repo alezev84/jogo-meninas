@@ -6,18 +6,47 @@
   const tela = $('arn-tela');
   const ctx = tela.getContext('2d');
   const teclas = new Set(), analogico = { x: 0, y: 0 };
-  let s = null, inicio = R.PROGRESSO, sprite = null, efeitos = [], raf = 0, ultimo = 0;
+  let s = null, save = null, sprite = null, efeitos = [], raf = 0, ultimo = 0, camera = null, apagarArmado = false;
 
-  /* ---------- recorde ---------- */
-  function recorde() {   // sempre validado
+  /* ---------- personagem salvo (por perfil) ---------- */
+  function carregar() {   // sempre validado
     const d = Dados.ler(CHAVE) ?? {};
-    const n = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
-    return { fase: n(d.fase), sp: n(d.sp) };
+    const n = (v, min) => (Number.isFinite(v) && v >= min ? Math.floor(v) : min);
+    return { recorde: n(d.fase, 0), fase: n(d.jogo?.fase, 1), progresso: R.validar(d.jogo) };
   }
-  function guardarRecorde() {
-    const r = recorde();
-    const limpas = s.fim === 'vitoria' ? s.fase : s.fase - 1;
-    Dados.gravar(CHAVE, { fase: Math.max(r.fase, limpas), sp: Math.max(r.sp, s.heroi.sp) });
+  function salvar() {
+    const ok = Dados.gravar(CHAVE, { fase: save.recorde, jogo: { fase: save.fase, ...save.progresso } });
+    if (!ok) avisar('Atenção: não consegui salvar neste aparelho.');
+  }
+  const novoPersonagem = () => ({ recorde: save.recorde, fase: 1, progresso: { ...R.PROGRESSO } });
+
+  function mostrar(qual) {
+    for (const nome of ['inicio', 'jogo', 'melhorias']) $(`arn-${nome}`).classList.toggle('hidden', nome !== qual);
+  }
+
+  function telaInicio() {
+    apagarArmado = false;
+    const tem = save.fase > 1 || save.progresso.sp > 0;
+    escrever('arn-inicio-texto', tem ? `Seu cavaleiro está na fase ${save.fase}. Recorde: ${save.recorde} fase(s) limpa(s).` : 'Crie seu cavaleiro e limpe a primeira fase!');
+    escrever('arn-comecar', tem ? '▶️ Continuar' : '▶️ Começar');
+    escrever('arn-novo', '🗑️ Novo personagem');
+    $('arn-novo').classList.toggle('hidden', !tem);
+    mostrar('inicio');
+  }
+
+  function telaMelhorias() {
+    parar();
+    const p = save.progresso, limite = R.teto(save.fase);
+    escrever('arn-sp', `Você tem ${p.sp} SP. Teto de cada melhoria agora: nível ${limite}.`);
+    $('arn-lista').replaceChildren(...Object.entries(R.ATRIBUTOS).map(([id, a]) => {
+      const cheio = p[id] >= limite;
+      const botao = el('button', { type: 'button', disabled: !R.melhorar(p, id, save.fase), textContent: cheio ? 'Máximo' : `+ ${R.custo(p[id])} SP` });
+      botao.dataset.atributo = id;
+      botao.setAttribute('aria-label', cheio ? `${a.nome} no máximo` : `Melhorar ${a.nome} por ${R.custo(p[id])} SP`);
+      return el('li', {}, el('div', {}, el('strong', { textContent: `${a.icone} ${a.nome} · Nv.${p[id]}` }), el('small', { textContent: a.efeito })), botao);
+    }));
+    escrever('arn-ir', `⚔️ Ir para a fase ${save.fase}`);
+    mostrar('melhorias');
   }
 
   /* ---------- tela ---------- */
@@ -26,36 +55,37 @@
   const avisar = texto => escrever('arn-resultado', texto);
 
   function placar() {
-    const h = s.heroi;
+    const h = s.heroi, max = R.maximos(h);
     escrever('arn-fase', `Fase ${s.fase}`);
     escrever('arn-resto', `Monstros: ${s.monstros.length} · SP ${h.sp}`);
     escrever('arn-skills', `Espada Nv.${h.skillEspada} · Defesa Nv.${h.skillDefesa}`);
-    for (const [id, v] of [['hp', h.hp], ['mp', h.mp], ['esp', h.esp]]) {
-      $(`arn-${id}`).value = v;
-      escrever(`arn-${id}-n`, String(Math.floor(v)));
+    for (const id of ['hp', 'mp', 'esp']) {
+      $(`arn-${id}`).max = max[id];
+      $(`arn-${id}`).value = h[id];
+      escrever(`arn-${id}-n`, String(Math.floor(h[id])));
     }
     $('arn-especial').disabled = Boolean(s.fim) || h.esp < R.HEROI.esp;
     $('arn-curar').disabled = Boolean(s.fim) || h.mp < R.HEROI.custoCura;
     $('arn-atacar').disabled = Boolean(s.fim);
+    escrever('arn-atacar', h.alvo === null ? '⚔️ Atacar' : '🔁 Trocar alvo');
   }
 
-  function comecar(fase, progresso = R.PROGRESSO) {
+  function comecar() {
     try {
-      inicio = progresso;
-      s = R.criarFase(fase, progresso);
+      s = R.criarFase(save.fase, save.progresso);
       sprite = PERSO.sprite(PERSO.vestir(PERSO.meuLook(), 3, 4));   // o seu avatar, de azul
     } catch (erro) {
       console.error('Arena:', erro);
       s = null;
-      $('arn-inicio-texto').textContent = 'Não deu para montar a arena. Recarregue a página e tente de novo.';
+      mostrar('inicio');
+      escrever('arn-inicio-texto', 'Não deu para montar a arena. Recarregue a página e tente de novo.');
       return;
     }
     efeitos = [];
     teclas.clear();
-    $('arn-inicio').classList.add('hidden');
-    $('arn-jogo').classList.remove('hidden');
+    mostrar('jogo');
     $('arn-seguir').classList.add('hidden');
-    avisar('Derrote todos os monstros!');
+    avisar('Toque em um monstro ou em Atacar.');
     placar();
     tela.focus({ preventScroll: true });
     cancelAnimationFrame(raf);
@@ -63,27 +93,34 @@
     raf = requestAnimationFrame(quadro);
   }
 
+  function encerrar() {
+    const venceu = s.fim === 'vitoria';
+    if (venceu) {   // só a vitória grava: quem cai volta ao ponto em que entrou na fase
+      save = { recorde: Math.max(save.recorde, s.fase), fase: s.fase + 1, progresso: R.progressoDe(s) };
+      salvar();
+    }
+    avisar(venceu ? `🏆 Fase ${s.fase} limpa! SP: ${s.heroi.sp}` : `Você caiu na fase ${s.fase}. Tente de novo!`);
+    escrever('arn-seguir', venceu ? 'Gastar pontos ➡️' : `Tentar a fase ${s.fase} de novo`);
+    $('arn-seguir').classList.remove('hidden');
+  }
+
   function reagir(eventos) {
     for (const e of eventos) {
       if (e.tipo === 'longe') avisar('Chegue mais perto para usar o especial.');
       else if (e.tipo === 'semMana') avisar('Mana insuficiente para curar.');
+      else if (e.tipo === 'semAlvo') avisar('Nenhum monstro à vista.');
       else {
-        const [texto, cor] = e.tipo === 'curou' ? [`+${e.valor}`, '#5cf28a'] : e.tipo === 'apanhou' ? [`-${e.valor}`, '#ff8a8a'] : [`-${e.valor}`, e.especial ? '#ffdf4a' : '#fff'];
+        const [texto, cor] = e.tipo === 'curou' ? [`+${e.valor}`, '#5cf28a'] : e.tipo === 'apanhou' ? [`-${e.valor}`, '#ff8a8a']
+          : [`-${e.valor}${e.critico ? '!' : ''}`, e.critico ? '#ff9f43' : e.especial ? '#ffdf4a' : '#fff'];
         efeitos.push({ x: e.x, y: e.y - 0.5, texto, cor, ate: s.t + 0.6 });
       }
     }
-    if (s.fim && !$('arn-seguir').classList.contains('hidden')) return;
-    if (s.fim) {
-      guardarRecorde();
-      const venceu = s.fim === 'vitoria';
-      avisar(venceu ? `🏆 Fase ${s.fase} limpa! SP: ${s.heroi.sp}` : `Você caiu na fase ${s.fase}. SP: ${s.heroi.sp}`);
-      $('arn-seguir').textContent = venceu ? 'Próxima fase ➡️' : `Tentar a fase ${s.fase} de novo`;
-      $('arn-seguir').classList.remove('hidden');
-    }
+    if (s.fim && $('arn-seguir').classList.contains('hidden')) encerrar();
     placar();
   }
 
-  const agir = acao => { if (s && !pausado()) reagir(acao === 'curar' ? R.curar(s) : R.atacar(s, acao === 'especial')); };
+  const ACAO = { atacar: R.proximoAlvo, especial: R.especial, curar: R.curar };
+  const agir = acao => { if (s && !s.fim && !pausado()) reagir(ACAO[acao](s)); };
   const pausado = () => document.hidden || Boolean(document.querySelector('dialog[open]'));
 
   function entrada() {
@@ -148,6 +185,7 @@
     const T = w / CASAS_VISIVEIS, m = s.mapa, hr = s.heroi;
     const limitar = (v, visivel, total) => Math.max(0, Math.min(total - visivel, v - visivel / 2));
     const camX = limitar(hr.x, w / T, m.w), camY = limitar(hr.y, h / T, m.h);
+    camera = { camX, camY, T };
     ctx.setTransform(dpr * T, 0, 0, dpr * T, -camX * dpr * T, -camY * dpr * T);
 
     for (let j = Math.floor(camY); j < Math.min(m.h, camY + h / T + 1); j++) for (let i = Math.floor(camX); i < Math.min(m.w, camX + w / T + 1); i++) casa(i, j);
@@ -162,16 +200,25 @@
       if (mo.feridoAte > s.t) ctx.globalAlpha = 0.5;
       DESENHOS[mo.tipo](s.t + mo.id);
       ctx.restore();
+      if (mo.id === hr.alvo) {   // quadrado vermelho do alvo, como no Tibia
+        const l = 0.55 * tipo.tam;
+        ctx.strokeStyle = '#ff2d2d'; ctx.lineWidth = 0.1; ctx.strokeRect(mo.x - l, mo.y - l, l * 2, l * 2);
+      }
       quadrado(mo.x - 0.45, mo.y - 0.75 * tipo.tam, 0.9, 0.12, '#0008');
       quadrado(mo.x - 0.45, mo.y - 0.75 * tipo.tam, 0.9 * (mo.hp / mo.hpMax), 0.12, '#ff5d62');
     }
 
     if (hr.golpeAte > s.t) {
-      const meio = hr.golpeEspecial ? Math.PI : R.HEROI.arco / 2;
-      anel(hr.x, hr.y, R.HEROI.alcance * (hr.golpeEspecial ? 1.45 : 1) * 0.75, hr.golpeEspecial ? '#ffdf4a' : '#ffffffcc', 0.14, hr.ang - meio, hr.ang + meio);
+      if (hr.golpeEspecial) anel(hr.x, hr.y, R.HEROI.areaEspecial * 0.85, '#ffdf4a', 0.18);
+      else anel(hr.x, hr.y, R.HEROI.alcance * 0.7, '#ffffffcc', 0.14, hr.ang - 0.6, hr.ang + 0.6);
     }
     if (hr.escudoAte > s.t) anel(hr.x, hr.y, 0.6, '#5cf28a', 0.08);
     PERSO.desenhar(ctx, sprite, { x: hr.x, y: hr.y, tam: 1, aro: PERSO.hex(4), ang: hr.ang, g: hr });
+
+    if (hr.ataque > 0) {   // recarga do golpe
+      quadrado(hr.x - 0.4, hr.y + 0.42, 0.8, 0.1, '#0008');
+      quadrado(hr.x - 0.4, hr.y + 0.42, 0.8 * (1 - hr.ataque / R.HEROI.recargaAtaque), 0.1, '#fff');
+    }
 
     efeitos = efeitos.filter(f => f.ate > s.t);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -190,7 +237,7 @@
   document.addEventListener('keydown', e => {
     if (!s || jogoAberto !== 'arena' || pausado() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (MOVER.has(e.code)) { e.preventDefault(); teclas.add(e.code); }
-    else if (ACOES[e.code] && !(e.code === 'Space' && e.target.closest?.('button'))) { e.preventDefault(); agir(ACOES[e.code]); }
+    else if (ACOES[e.code] && !(e.code === 'Space' && e.target.closest?.('button'))) { e.preventDefault(); if (!e.repeat) agir(ACOES[e.code]); }
   });
   document.addEventListener('keyup', e => teclas.delete(e.code));
   window.addEventListener('blur', () => teclas.clear());
@@ -203,9 +250,36 @@
     botao.addEventListener('pointerdown', () => agir(acao));
     botao.addEventListener('click', e => { if (e.detail === 0) agir(acao); });
   }
-  $('arn-seguir').addEventListener('click', () => (s.fim === 'vitoria' ? comecar(s.fase + 1, R.progressoDe(s)) : comecar(s.fase, inicio)));
-  $('arn-reiniciar').addEventListener('click', () => comecar(1));
-  $('arn-comecar').addEventListener('click', () => comecar(1));
+  // toque ou clique no monstro escolhe o alvo (vale o mais perto do dedo, até 1 casa)
+  tela.addEventListener('pointerdown', e => {
+    if (!s || s.fim || !camera || pausado()) return;
+    const r = tela.getBoundingClientRect();
+    const x = camera.camX + (e.clientX - r.left) / camera.T, y = camera.camY + (e.clientY - r.top) / camera.T;
+    const longe = m => Math.hypot(m.x - x, m.y - y);
+    const m = s.monstros.filter(q => longe(q) < 1).sort((a, b) => longe(a) - longe(b))[0];
+    if (m) { R.selecionar(s, m.id); placar(); }
+  });
+
+  $('arn-seguir').addEventListener('click', () => (s.fim === 'vitoria' ? telaMelhorias() : comecar()));
+  $('arn-acampar').addEventListener('click', telaMelhorias);
+  $('arn-comecar').addEventListener('click', () => (save.fase > 1 ? telaMelhorias() : comecar()));
+  $('arn-ir').addEventListener('click', comecar);
+  $('arn-novo').addEventListener('click', () => {
+    if (!apagarArmado) { apagarArmado = true; escrever('arn-novo', 'Apagar mesmo? Toque de novo'); return; }
+    save = novoPersonagem();
+    salvar();
+    telaInicio();
+  });
+  $('arn-lista').addEventListener('click', e => {   // delegação: um ouvinte para todos os botões
+    const id = e.target.closest('button')?.dataset.atributo;
+    const novo = id && R.melhorar(save.progresso, id, save.fase);
+    if (!novo) return;
+    save.progresso = novo;
+    salvar();
+    telaMelhorias();
+    const botao = $('arn-lista').querySelector(`[data-atributo="${id}"]`);
+    (botao.disabled ? $('arn-ir') : botao).focus({ preventScroll: true });
+  });
 
   function parar() {
     cancelAnimationFrame(raf);
@@ -217,18 +291,17 @@
   JOGOS.arena = {
     nome: 'Arena (teste)', icone: '⚔️',
     ajuda: [
-      'Derrote todos os monstros para passar de fase. Cada fase fica mais difícil.',
-      'Celular: o analógico anda; os botões atacam e curam. Computador: W A S D ou setas andam; Espaço ou J ataca, K especial, L cura.',
-      'O golpe vira sozinho para o monstro mais perto.',
+      'Derrote todos os monstros para passar de fase. Entre as fases, gaste SP para ficar mais forte.',
+      'Para atacar, toque no monstro ou no botão Atacar (Espaço ou J). O golpe se repete sozinho até ele cair. O botão troca de alvo; tocar no alvo de novo para de atacar.',
+      'Celular: o analógico anda. Computador: W A S D ou setas andam, K especial, L cura.',
       'O círculo vermelho avisa que o monstro vai bater: saia de perto.',
-      'A barra Especial enche batendo e apanhando. Curar gasta Mana, recupera vida e protege por um instante.',
+      'O Especial acerta todos à sua volta. A barra enche atacando e apanhando.',
+      'O cavaleiro fica salvo ao vencer uma fase e ao comprar melhorias.',
     ],
     iniciar() {
       parar();
-      const r = recorde();
-      $('arn-inicio-texto').textContent = r.fase || r.sp ? `Seu recorde: ${r.fase} fase(s) limpa(s) · ${r.sp} SP.` : 'Você ainda não tem recorde. Boa sorte!';
-      $('arn-jogo').classList.add('hidden');
-      $('arn-inicio').classList.remove('hidden');
+      save = carregar();
+      telaInicio();
     },
     parar,
   };
