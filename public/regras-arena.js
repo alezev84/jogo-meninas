@@ -1,6 +1,7 @@
 'use strict';
 /* Arena (cavaleiro contra monstros): regras puras, sem tela. Usa a grade de RegrasEsconde (mapa, colisão, caminho).
-   Cada fase tem andares ligados por escadas e um chefe. O tempo é o do jogo (s.t), então pausar congela tudo.
+   Cada fase tem andares ligados por escadas e um chefe;
+   a cada 3 fases, o chefe só aparece depois da quest (relíquias nos altares). O tempo é o do jogo (s.t), então pausar congela tudo.
    AJUSTE DE DIFICULDADE: os números ficam em HEROI, MONSTROS, custo() e FORCA_POR_FASE. */
 globalThis.RegrasArena = (() => {
   const E = globalThis.RegrasEsconde, T = E.T;
@@ -18,8 +19,10 @@ globalThis.RegrasArena = (() => {
     reiGosma:  { nome: 'Rei Gosma', desenho: 'gosma',   chefe: true, hp: 420, dano: 20, vel: 1.6, faro: 9, alcance: 1.8, recarga: 2.4, aviso: 1.0, sp: 100, tam: 1.9 },
     morcegao:  { nome: 'Morcegão',  desenho: 'morcego', chefe: true, hp: 380, dano: 18, vel: 2.5, faro: 9, alcance: 1.7, recarga: 1.9, aviso: 0.8, sp: 120, tam: 1.8 },
     chefeOgro: { nome: 'Chefe Ogro', desenho: 'ogro',   chefe: true, hp: 560, dano: 32, vel: 1.5, faro: 9, alcance: 2.0, recarga: 2.8, aviso: 1.2, sp: 150, tam: 2.0 },
+    guardiao:  { nome: 'Guardião', desenho: 'ogro', guardiao: true, hp: 260, dano: 24, vel: 1.7, faro: 7, alcance: 1.6, recarga: 2.4, aviso: 0.9, sp: 80, tam: 1.6 },
   };
   const CHEFES = ['reiGosma', 'morcegao', 'chefeOgro'];
+  const ehQuest = fase => fase % 3 === 0;
 
   // Melhorias compradas com SP: cada nível custa mais, rende pouco e tem teto pela fase alcançada
   const ATRIBUTOS = {
@@ -146,19 +149,67 @@ globalThis.RegrasArena = (() => {
     heroi.hp = max.hp;
     heroi.mp = max.mp;
     const total = andares.reduce((n, a) => n + a.monstros.length, 0);
+    const quest = ehQuest(fase) ? criarQuest(andares, sortear, criar) : null;
 
-    return { fase, andares, andar: 0, heroi, t: 0, fim: null, abates: 0, meta: Math.ceil(total * FATIA_PARA_CHEFE), chefe: null, criar,
+    return { fase, andares, andar: 0, heroi, t: 0, fim: null, abates: 0, meta: Math.ceil(total * FATIA_PARA_CHEFE), chefe: null, criar, quest,
       get mapa() { return this.andares[this.andar].mapa; },
       get monstros() { return this.andares[this.andar].monstros; },
       set monstros(lista) { this.andares[this.andar].monstros = lista; } };
   }
 
+  /* ---------- quest: 3 relíquias nos altares. Duas estão pelos andares; a terceira, num baú na torre,
+     cuja chave fica com o Guardião da caverna. Com os 3 altares cheios, o chefe sai do portal. ---------- */
+  function criarQuest(andares, sortear, criar) {
+    const c = andares[0].mapa.centro;
+    // lugar folgado e distante de "de": sorteia entre os 12 mais longe
+    const distante = (k, de, evitar = []) => {
+      const livres = folgadas(andares[k].mapa).filter(p => [...andares[k].escadas, ...evitar].every(o => dist(o, p) > 3));
+      return sortear(livres.sort((a, b) => dist(b, de) - dist(a, de)).slice(0, 12));
+    };
+    const floresta = distante(0, c), caverna = distante(1, andares[1].escadas[0]), torre = distante(2, andares[2].escadas[0]);
+    andares[1].monstros.push(criar('guardiao', distante(1, andares[1].escadas[0], [caverna])));
+    return { chave: false, mochila: 0, portal: false, avisouBau: false,
+      itens: [
+        { coisa: 'reliquia', andar: 0, x: floresta.x, y: floresta.y, pego: false },
+        { coisa: 'reliquia', andar: 1, x: caverna.x, y: caverna.y, pego: false },
+        { coisa: 'bau', andar: 2, x: torre.x, y: torre.y, pego: false },
+      ],
+      altares: [-1, 0, 1].map(dx => ({ coisa: 'altar', andar: 0, x: c.x + dx, y: c.y - 1, cheio: false })) };   // dentro da casa central
+  }
+
+  function usarQuest(s, eventos) {
+    const q = s.quest, h = s.heroi;
+    if (!q || q.portal) return;
+    const aqui = o => o.andar === s.andar && dist(o, h) < 0.7;
+    for (const item of q.itens.filter(i => !i.pego)) {
+      if (!aqui(item)) { if (item.coisa === 'bau' && item.andar === s.andar && dist(item, h) > 2) q.avisouBau = false; continue; }
+      if (item.coisa === 'bau' && !q.chave) {
+        if (!q.avisouBau) eventos.push({ tipo: 'quest', texto: 'Baú trancado. O Guardião da caverna tem a chave.' });
+        q.avisouBau = true;
+        continue;
+      }
+      item.pego = true;
+      q.mochila++;
+      eventos.push({ tipo: 'quest', texto: 'Você achou uma relíquia! Leve até os altares na casa do começo.' });
+    }
+    for (const altar of q.altares) {
+      if (altar.cheio || !q.mochila || !aqui(altar)) continue;
+      altar.cheio = true;
+      q.mochila--;
+      eventos.push({ tipo: 'quest', texto: `Relíquia no altar: ${q.altares.filter(a => a.cheio).length} de 3.` });
+    }
+    if (q.altares.every(a => a.cheio)) { q.portal = true; eventos.push(chamarChefe(s)); }
+  }
+
   function chamarChefe(s) {
-    const andar = s.andares.length > 2 && s.fase % 2 === 0 ? 2 : 1;
+    const andar = s.quest ? 0 : s.andares.length > 2 && s.fase % 2 === 0 ? 2 : 1;
     const a = s.andares[andar], chegada = a.escadas[0];
     const livres = folgadas(a.mapa).filter(p => andar !== s.andar || dist(p, s.heroi) > 6);
-    const p = livres.reduce((x, y) => (dist(y, chegada) > dist(x, chegada) ? y : x));
-    s.chefe = { monstro: s.criar(CHEFES[(s.fase - 1) % CHEFES.length], p), andar };
+    const p = s.quest
+      ? maisPerto(livres, s.heroi)   // o portal se abre perto dos altares
+      : livres.reduce((x, y) => (dist(y, chegada) > dist(x, chegada) ? y : x));
+    const tipo = CHEFES[(s.quest ? s.fase / 3 + 1 : s.fase - 1) % CHEFES.length];
+    s.chefe = { monstro: s.criar(tipo, p), andar };
     a.monstros.push(s.chefe.monstro);
     return { tipo: 'chefe', nome: MONSTROS[s.chefe.monstro.tipo].nome, andar: a.nome };
   }
@@ -168,6 +219,18 @@ globalThis.RegrasArena = (() => {
     const h = s.heroi;
     const escadaPara = andar => s.andares[s.andar].escadas.find(e => e.para === (s.andar === 0 ? andar : 0));
     if (s.chefe) return s.chefe.andar === s.andar ? s.chefe.monstro : escadaPara(s.chefe.andar);
+    if (s.quest) {   // próximo passo da quest; no mesmo andar, o mais perto
+      const q = s.quest, guardiao = s.andares[1].monstros.find(m => m.tipo === 'guardiao');
+      const metas = [
+        ...q.itens.filter(i => !i.pego && (i.coisa !== 'bau' || q.chave)),
+        ...(guardiao ? [{ andar: 1, x: guardiao.x, y: guardiao.y }] : []),
+      ];
+      const altares = q.mochila ? q.altares.filter(a => !a.cheio) : [];
+      const aqui = [...metas, ...altares].filter(o => o.andar === s.andar);
+      if (aqui.length) return maisPerto(aqui, h);
+      const proxima = metas[0] ?? altares[0];
+      return proxima ? escadaPara(proxima.andar) : null;
+    }
     if (s.monstros.length) return maisPerto(s.monstros, h);
     const outro = s.andares.findIndex(a => a.monstros.length);
     return outro < 0 ? null : escadaPara(outro);
@@ -226,6 +289,7 @@ globalThis.RegrasArena = (() => {
       h.ang = Math.atan2(entrada.y, entrada.x);
     }
     usarEscada(s, eventos);
+    usarQuest(s, eventos);
 
     for (const m of s.monstros) {
       const tipo = MONSTROS[m.tipo], d = dist(m, h);
@@ -308,11 +372,12 @@ globalThis.RegrasArena = (() => {
     s.monstros = s.monstros.filter(m => m.hp > 0);
     for (const m of mortos) {
       h.sp += MONSTROS[m.tipo].sp;
+      if (MONSTROS[m.tipo].guardiao) { s.quest.chave = true; eventos.push({ tipo: 'quest', texto: '🔑 Você pegou a chave! O baú está na torre.' }); }
       if (MONSTROS[m.tipo].chefe) s.fim = 'vitoria';
       else s.abates++;
     }
     if (!s.monstros.some(m => m.id === h.alvo)) h.alvo = null;
-    if (!s.fim && !s.chefe && s.abates >= s.meta) eventos.push(chamarChefe(s));
+    if (!s.fim && !s.chefe && !s.quest && s.abates >= s.meta) eventos.push(chamarChefe(s));
     return eventos;
   }
 
@@ -350,5 +415,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, progressoDe };
+  return { ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, progressoDe };
 })();

@@ -57,7 +57,11 @@
   function placar() {
     const h = s.heroi, max = R.maximos(h);
     escrever('arn-fase', `Fase ${s.fase} · ${s.andares[s.andar].nome}`);
-    escrever('arn-resto', `${s.chefe ? '👑 Derrote o chefe' : `Chefe: ${s.abates}/${s.meta}`} · SP ${h.sp}`);
+    const q = s.quest;
+    const meta = s.chefe ? '👑 Derrote o chefe'
+      : q ? `🏺 ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
+      : `Chefe: ${s.abates}/${s.meta}`;
+    escrever('arn-resto', `${meta} · SP ${h.sp}`);
     escrever('arn-skills', `Espada Nv.${R.nivelSkill(h.golpes)} · Defesa Nv.${R.nivelSkill(h.pancadas)}`);
     for (const id of ['hp', 'mp', 'esp']) {
       $(`arn-${id}`).max = max[id];
@@ -85,7 +89,7 @@
     teclas.clear();
     mostrar('jogo');
     $('arn-seguir').classList.add('hidden');
-    avisar('Derrote monstros para o chefe aparecer. Siga a seta amarela.');
+    avisar(s.quest ? 'Quest: ache 3 relíquias e coloque nos altares. Siga a seta amarela.' : 'Derrote monstros para o chefe aparecer. Siga a seta amarela.');
     placar();
     tela.focus({ preventScroll: true });
     cancelAnimationFrame(raf);
@@ -109,6 +113,7 @@
       if (e.tipo === 'longe') avisar('Chegue mais perto para usar o especial.');
       else if (e.tipo === 'semMana') avisar('Mana insuficiente para curar.');
       else if (e.tipo === 'semAlvo') avisar('Nenhum monstro à vista.');
+      else if (e.tipo === 'quest') avisar(e.texto);
       else if (e.tipo === 'andar') avisar(`Você chegou em: ${e.nome}.`);
       else if (e.tipo === 'chefe') avisar(`👑 ${e.nome} apareceu em: ${e.andar}!`);
       else if (e.tipo === 'skill') avisar(`${e.nome} subiu para o nível ${e.nivel}!`);
@@ -193,6 +198,34 @@
     esdEtiqueta(ctx, e.x, e.y - 0.8, `${e.desce ? '⬇' : '⬆'} ${nome}`);
   }
 
+  function reliquia(x, y) {   // vaso dourado
+    quadrado(x - 0.1, y - 0.28, 0.2, 0.1, '#f2c72e');
+    circulo(x, y, 0.22, '#f2c72e');
+    quadrado(x - 0.14, y + 0.18, 0.28, 0.08, '#c99a1e');
+    circulo(x, y, 0.08, '#3d8bd4');
+    circulo(x - 0.09, y - 0.08, 0.05, '#fff8');
+  }
+
+  function quest() {
+    const q = s.quest;
+    if (!q) return;
+    if (s.andar === 0) q.altares.forEach(a => {
+      quadrado(a.x - 0.38, a.y - 0.1, 0.76, 0.5, '#74777f');
+      quadrado(a.x - 0.44, a.y - 0.2, 0.88, 0.16, '#b9bdc6');
+      if (a.cheio) reliquia(a.x, a.y - 0.4);
+    });
+    q.itens.filter(i => i.andar === s.andar).forEach(i => {
+      if (i.coisa === 'bau') {
+        quadrado(i.x - 0.42, i.y - 0.2, 0.84, 0.56, '#8b5e34');
+        quadrado(i.x - 0.42, i.y - (i.pego ? 0.5 : 0.3), 0.84, 0.18, '#a8754a');
+        quadrado(i.x - 0.07, i.y - 0.08, 0.14, 0.18, i.pego ? '#241d31' : '#f2c72e');
+      } else if (!i.pego) {
+        circulo(i.x, i.y, 0.42 + (reduzMovimento.matches ? 0 : Math.sin(s.t * 4) * 0.05), '#ffe9a855');   // brilho para chamar atenção
+        reliquia(i.x, i.y);
+      }
+    });
+  }
+
   function lamina(x, y, giro, cor) {   // espada apontando para "giro", com o cabo perto do corpo
     ctx.save();
     ctx.translate(x, y);
@@ -261,7 +294,9 @@
     for (let j = Math.floor(camY); j < Math.min(m.h, camY + h / T + 1); j++) for (let i = Math.floor(camX); i < Math.min(m.w, camX + w / T + 1); i++) visiveis.push([i, j]);
     comTema(andar.tema, () => visiveis.forEach(([i, j]) => esdTile(ctx, m.g[j][i], i, j, (i + j) % 2, m.teto[j * m.w + i] > 0 || Boolean(TEMAS[andar.tema].interno))));
     andar.escadas.forEach(e => escada(e, s.andares[e.para].nome));
+    quest();
     andar.monstros.forEach(mo => monstro(mo, hr));
+    andar.monstros.filter(mo => mo.tipo === 'guardiao').forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, '🔑 Guardião'));
 
     if (hr.escudoAte > s.t) anel(hr.x, hr.y, 0.6, '#5cf28a', 0.08);
     const atras = hr.golpeAte <= s.t && Math.sin(hr.ang) < -0.35;   // andando para cima, a espada fica atrás do corpo
@@ -369,6 +404,7 @@
     nome: 'Arena (teste)', icone: '⚔️',
     ajuda: [
       'Derrote monstros até o chefe aparecer e vença o chefe para passar de fase.',
+      'A cada 3 fases há uma quest: ache 3 relíquias (uma está num baú trancado) e coloque nos altares. Basta passar por cima.',
       'Procure as escadas: há monstros na floresta, na caverna e, a partir da fase 3, na torre. A seta amarela mostra o caminho.',
       'Entre as fases, gaste SP no acampamento para ficar mais forte.',
       'Para atacar, toque no monstro ou no botão Atacar (Espaço ou J). O golpe se repete sozinho até ele cair. O botão troca de alvo; tocar no alvo de novo para de atacar.',
