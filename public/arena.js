@@ -1,7 +1,7 @@
 'use strict';
 /* Arena (teste): tela, controles e desenho. As contas ficam em regras-arena.js. */
 (() => {
-  const R = RegrasArena, T_MAPA = RegrasEsconde.T;
+  const R = RegrasArena, E = RegrasEsconde;
   const CHAVE = 'arena.v1', CASAS_VISIVEIS = 11;
   const tela = $('arn-tela');
   const ctx = tela.getContext('2d');
@@ -56,9 +56,9 @@
 
   function placar() {
     const h = s.heroi, max = R.maximos(h);
-    escrever('arn-fase', `Fase ${s.fase}`);
-    escrever('arn-resto', `Monstros: ${s.monstros.length} · SP ${h.sp}`);
-    escrever('arn-skills', `Espada Nv.${h.skillEspada} · Defesa Nv.${h.skillDefesa}`);
+    escrever('arn-fase', `Fase ${s.fase} · ${s.andares[s.andar].nome}`);
+    escrever('arn-resto', `${s.chefe ? '👑 Derrote o chefe' : `Chefe: ${s.abates}/${s.meta}`} · SP ${h.sp}`);
+    escrever('arn-skills', `Espada Nv.${R.nivelSkill(h.golpes)} · Defesa Nv.${R.nivelSkill(h.pancadas)}`);
     for (const id of ['hp', 'mp', 'esp']) {
       $(`arn-${id}`).max = max[id];
       $(`arn-${id}`).value = h[id];
@@ -85,7 +85,7 @@
     teclas.clear();
     mostrar('jogo');
     $('arn-seguir').classList.add('hidden');
-    avisar('Toque em um monstro ou em Atacar.');
+    avisar('Derrote monstros para o chefe aparecer. Siga a seta amarela.');
     placar();
     tela.focus({ preventScroll: true });
     cancelAnimationFrame(raf);
@@ -109,6 +109,9 @@
       if (e.tipo === 'longe') avisar('Chegue mais perto para usar o especial.');
       else if (e.tipo === 'semMana') avisar('Mana insuficiente para curar.');
       else if (e.tipo === 'semAlvo') avisar('Nenhum monstro à vista.');
+      else if (e.tipo === 'andar') avisar(`Você chegou em: ${e.nome}.`);
+      else if (e.tipo === 'chefe') avisar(`👑 ${e.nome} apareceu em: ${e.andar}!`);
+      else if (e.tipo === 'skill') avisar(`${e.nome} subiu para o nível ${e.nivel}!`);
       else {
         const [texto, cor] = e.tipo === 'curou' ? [`+${e.valor}`, '#5cf28a'] : e.tipo === 'apanhou' ? [`-${e.valor}`, '#ff8a8a']
           : [`-${e.valor}${e.critico ? '!' : ''}`, e.critico ? '#ff9f43' : e.especial ? '#ffdf4a' : '#fff'];
@@ -166,67 +169,138 @@
     },
   };
 
-  const CHAO = ['#4e7a48', '#466f40'], PISO = ['#b8895c', '#ad7f53'];
-  function casa(i, j) {
-    const m = s.mapa, tipo = m.g[j][i], par = (i + j) % 2;
-    quadrado(i, j, 1.02, 1.02, (m.teto[j * m.w + i] ? PISO : CHAO)[par]);
-    if (tipo === T_MAPA.PAREDE) quadrado(i, j, 1.02, 1.02, '#3d3942');
-    else if (tipo === T_MAPA.ARVORE) { circulo(i + 0.5, j + 0.5, 0.46, '#254a2c'); circulo(i + 0.4, j + 0.4, 0.22, '#336339'); }
-    else if (tipo === T_MAPA.CAIXA) { quadrado(i + 0.08, j + 0.08, 0.84, 0.84, '#8b5e34'); quadrado(i + 0.08, j + 0.44, 0.84, 0.12, '#6b4526'); }
-    else if (tipo === T_MAPA.BARRIL) { circulo(i + 0.5, j + 0.5, 0.42, '#8b5e34'); circulo(i + 0.5, j + 0.5, 0.26, '#a8754a'); }
-    else if (tipo === T_MAPA.PEDRA) circulo(i + 0.5, j + 0.5, 0.38, '#737a80');
-    else if (tipo === T_MAPA.ARBUSTO) circulo(i + 0.5, j + 0.5, 0.45, '#2e6b34');
+  // Cores de cada andar (os desenhos são os do esconde-esconde; aqui só muda a paleta)
+  const TEMAS = {
+    floresta: { chao: '#8fbf6a', chao2: '#87b763' },
+    outono: { chao: '#d9b26f', chao2: '#d1a966', arvore: '#b5602b', copa: '#d98232', pinheiro: '#8a4a22', pinheiro2: '#a85c2a' },
+    noite: { chao: '#5f7f8c', chao2: '#597885', arvore: '#24564c', copa: '#2f7060' },
+    caverna: { piso: '#6e5a4b', piso2: '#685446', parede: '#2f2620', interno: true },
+    torre: { piso: '#a9adb8', piso2: '#a1a5b0', parede: '#565a68', interno: true },
+  };
+  function comTema(tema, desenho) {
+    const antes = { ...ESD_PALETA };
+    Object.assign(ESD_PALETA, TEMAS[tema]);
+    try { desenho(); } finally { Object.assign(ESD_PALETA, antes); }
+  }
+
+  const reduzMovimento = matchMedia('(prefers-reduced-motion: reduce)');
+  const anel = (x, y, r, cor, esp, de = 0, ate = 7) => { ctx.strokeStyle = cor; ctx.lineWidth = esp; ctx.beginPath(); ctx.arc(x, y, r, de, ate); ctx.stroke(); };
+  const barra = (x, y, largura, alto, fracao, cor) => { quadrado(x - largura / 2, y, largura, alto, '#000a'); quadrado(x - largura / 2, y, largura * Math.max(0, fracao), alto, cor); };
+
+  function escada(e, nome) {
+    quadrado(e.x - 0.48, e.y - 0.48, 0.96, 0.96, '#3a2c22');
+    for (let k = 0; k < 4; k++) quadrado(e.x - 0.4 + (e.desce ? k * 0.05 : (3 - k) * 0.05), e.y - 0.4 + k * 0.21, 0.8 - (e.desce ? k * 0.1 : (3 - k) * 0.1), 0.15, ['#e8d9b0', '#c9b78c', '#a89570', '#877456'][e.desce ? k : 3 - k]);
+    esdEtiqueta(ctx, e.x, e.y - 0.8, `${e.desce ? '⬇' : '⬆'} ${nome}`);
+  }
+
+  function lamina(x, y, giro, cor) {   // espada apontando para "giro", com o cabo perto do corpo
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(giro);
+    quadrado(0.2, -0.04, 0.16, 0.08, '#6b4526');
+    quadrado(0.34, -0.14, 0.07, 0.28, '#f2c72e');
+    ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(0.4, -0.08); ctx.lineTo(0.9, -0.06); ctx.lineTo(1.02, 0); ctx.lineTo(0.9, 0.06); ctx.lineTo(0.4, 0.08); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function espada(hr) {
+    const golpeando = hr.golpeAte > s.t;
+    const dura = hr.golpeEspecial ? R.HEROI.duracaoEspecial : R.HEROI.duracaoGolpe;
+    const p = golpeando ? (reduzMovimento.matches ? 1 : 1 - (hr.golpeAte - s.t) / dura) : 0;
+    const y = hr.y - 0.05;
+    if (!golpeando) return lamina(hr.x, y, hr.ang - 0.75, '#dfe6f0');
+    if (hr.golpeEspecial) {   // berserker: gira em volta do corpo, deixando fogo
+      const giro = hr.ang + p * Math.PI * 2;
+      for (let k = 0; k < 14; k++) {
+        const a = giro - k * 0.33, r = 0.95 + (k % 3) * 0.18;
+        ctx.globalAlpha = (1 - k / 14) * (reduzMovimento.matches ? 0.6 : 1);
+        circulo(hr.x + Math.cos(a) * r, y + Math.sin(a) * r, 0.2 - k * 0.008, ['#ffdf4a', '#ff9f2e', '#ff5230'][k % 3]);
+      }
+      ctx.globalAlpha = 1;
+      anel(hr.x, y, R.HEROI.areaEspecial * (0.4 + 0.5 * p), '#ff9f2e88', 0.12);
+      return lamina(hr.x, y, giro, '#ffb347');
+    }
+    const giro = hr.ang - 1.5 + 2.4 * p;   // golpe simples: desce num arco, com um sopro de vento
+    ctx.lineCap = 'round';
+    anel(hr.x, y, 0.95, '#ffffffaa', 0.16, hr.ang - 1.5, giro);
+    anel(hr.x, y, 0.72, '#ffffff55', 0.08, hr.ang - 1.2, giro);
+    ctx.lineCap = 'butt';
+    lamina(hr.x, y, giro, '#ffffff');
+  }
+
+  function monstro(mo, hr) {
+    const tipo = R.MONSTROS[mo.tipo];
+    if (mo.preparo > 0) { circulo(mo.x, mo.y, tipo.alcance + 0.35, '#ff444433'); anel(mo.x, mo.y, tipo.alcance + 0.35, '#ff4444', 0.08); }
+    ctx.save();
+    ctx.translate(mo.x, mo.y);
+    ctx.scale(tipo.tam, tipo.tam);
+    if (mo.feridoAte > s.t) ctx.globalAlpha = 0.5;
+    DESENHOS[tipo.desenho](s.t + mo.id);
+    if (tipo.chefe) {   // coroa
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(-0.2, -0.42); ctx.lineTo(-0.2, -0.68); ctx.lineTo(-0.08, -0.54); ctx.lineTo(0, -0.72); ctx.lineTo(0.08, -0.54); ctx.lineTo(0.2, -0.68); ctx.lineTo(0.2, -0.42); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    if (mo.id === hr.alvo) {   // quadrado vermelho do alvo, como no Tibia
+      const l = 0.55 * tipo.tam;
+      ctx.strokeStyle = '#ff2d2d'; ctx.lineWidth = 0.1; ctx.strokeRect(mo.x - l, mo.y - l, l * 2, l * 2);
+    }
+    barra(mo.x, mo.y - 0.78 * tipo.tam, tipo.chefe ? 1.8 : 0.9, tipo.chefe ? 0.18 : 0.12, mo.hp / mo.hpMax, '#ff5d62');
   }
 
   function desenhar() {
     const w = tela.clientWidth, h = tela.clientHeight, dpr = window.devicePixelRatio || 1;
     if (!w || !h) return;
     if (tela.width !== Math.round(w * dpr) || tela.height !== Math.round(h * dpr)) { tela.width = Math.round(w * dpr); tela.height = Math.round(h * dpr); }
-    const T = w / CASAS_VISIVEIS, m = s.mapa, hr = s.heroi;
+    const T = w / CASAS_VISIVEIS, m = s.mapa, hr = s.heroi, andar = s.andares[s.andar];
     const limitar = (v, visivel, total) => Math.max(0, Math.min(total - visivel, v - visivel / 2));
     const camX = limitar(hr.x, w / T, m.w), camY = limitar(hr.y, h / T, m.h);
     camera = { camX, camY, T };
     ctx.setTransform(dpr * T, 0, 0, dpr * T, -camX * dpr * T, -camY * dpr * T);
 
-    for (let j = Math.floor(camY); j < Math.min(m.h, camY + h / T + 1); j++) for (let i = Math.floor(camX); i < Math.min(m.w, camX + w / T + 1); i++) casa(i, j);
+    const visiveis = [];
+    for (let j = Math.floor(camY); j < Math.min(m.h, camY + h / T + 1); j++) for (let i = Math.floor(camX); i < Math.min(m.w, camX + w / T + 1); i++) visiveis.push([i, j]);
+    comTema(andar.tema, () => visiveis.forEach(([i, j]) => esdTile(ctx, m.g[j][i], i, j, (i + j) % 2, m.teto[j * m.w + i] > 0 || Boolean(TEMAS[andar.tema].interno))));
+    andar.escadas.forEach(e => escada(e, s.andares[e.para].nome));
+    andar.monstros.forEach(mo => monstro(mo, hr));
 
-    const anel = (x, y, r, cor, esp, de = 0, ate = 7) => { ctx.strokeStyle = cor; ctx.lineWidth = esp; ctx.beginPath(); ctx.arc(x, y, r, de, ate); ctx.stroke(); };
-    for (const mo of s.monstros) {
-      const tipo = R.MONSTROS[mo.tipo];
-      if (mo.preparo > 0) { circulo(mo.x, mo.y, tipo.alcance + 0.35, '#ff444433'); anel(mo.x, mo.y, tipo.alcance + 0.35, '#ff4444', 0.08); }
-      ctx.save();
-      ctx.translate(mo.x, mo.y);
-      ctx.scale(tipo.tam, tipo.tam);
-      if (mo.feridoAte > s.t) ctx.globalAlpha = 0.5;
-      DESENHOS[mo.tipo](s.t + mo.id);
-      ctx.restore();
-      if (mo.id === hr.alvo) {   // quadrado vermelho do alvo, como no Tibia
-        const l = 0.55 * tipo.tam;
-        ctx.strokeStyle = '#ff2d2d'; ctx.lineWidth = 0.1; ctx.strokeRect(mo.x - l, mo.y - l, l * 2, l * 2);
-      }
-      quadrado(mo.x - 0.45, mo.y - 0.75 * tipo.tam, 0.9, 0.12, '#0008');
-      quadrado(mo.x - 0.45, mo.y - 0.75 * tipo.tam, 0.9 * (mo.hp / mo.hpMax), 0.12, '#ff5d62');
-    }
-
-    if (hr.golpeAte > s.t) {
-      if (hr.golpeEspecial) anel(hr.x, hr.y, R.HEROI.areaEspecial * 0.85, '#ffdf4a', 0.18);
-      else anel(hr.x, hr.y, R.HEROI.alcance * 0.7, '#ffffffcc', 0.14, hr.ang - 0.6, hr.ang + 0.6);
-    }
     if (hr.escudoAte > s.t) anel(hr.x, hr.y, 0.6, '#5cf28a', 0.08);
+    const atras = hr.golpeAte <= s.t && Math.sin(hr.ang) < -0.35;   // andando para cima, a espada fica atrás do corpo
+    if (atras) espada(hr);
     PERSO.desenhar(ctx, sprite, { x: hr.x, y: hr.y, tam: 1, aro: PERSO.hex(4), ang: hr.ang, g: hr });
+    if (!atras) espada(hr);
 
-    if (hr.ataque > 0) {   // recarga do golpe
-      quadrado(hr.x - 0.4, hr.y + 0.42, 0.8, 0.1, '#0008');
-      quadrado(hr.x - 0.4, hr.y + 0.42, 0.8 * (1 - hr.ataque / R.HEROI.recargaAtaque), 0.1, '#fff');
+    // arbustos por cima e telhados das casas em que você não está
+    const meuTeto = E.tetoEm(m, hr.x, hr.y);
+    comTema(andar.tema, () => visiveis.forEach(([i, j]) => {
+      const teto = m.teto[j * m.w + i];
+      if (teto && teto !== meuTeto) esdTelhado(ctx, i, j);
+      else if (m.g[j][i] === E.T.ARBUSTO) esdArbusto(ctx, i, j);
+    }));
+
+    // vida, mana e recarga do golpe embaixo do cavaleiro
+    const max = R.maximos(hr), vida = hr.hp / max.hp;
+    const piscando = vida < 0.3 && !reduzMovimento.matches && Math.floor(s.t * 4) % 2;
+    barra(hr.x, hr.y + 0.46, 1.1, 0.14, vida, piscando ? '#fff' : vida < 0.3 ? '#ff2d2d' : '#4ccf5f');
+    barra(hr.x, hr.y + 0.62, 1.1, 0.1, hr.mp / max.mp, '#4aa8ff');
+    if (hr.ataque > 0) barra(hr.x, hr.y + 0.74, 1.1, 0.07, 1 - hr.ataque / R.HEROI.recargaAtaque, '#fff');
+
+    // seta para o próximo objetivo
+    const alvo = R.objetivo(s);
+    if (alvo && Math.hypot(alvo.x - hr.x, alvo.y - hr.y) > 4.5) {
+      ctx.save();
+      ctx.translate(hr.x, hr.y);
+      ctx.rotate(Math.atan2(alvo.y - hr.y, alvo.x - hr.x));
+      ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#241d31'; ctx.lineWidth = 0.06;
+      ctx.beginPath(); ctx.moveTo(1.75, 0); ctx.lineTo(1.35, -0.24); ctx.lineTo(1.35, 0.24); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.restore();
     }
 
     efeitos = efeitos.filter(f => f.ate > s.t);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '700 16px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.font = '700 16px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.lineWidth = 3; ctx.strokeStyle = '#241d31';
-    const reduz = matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const f of efeitos) {
-      const x = (f.x - camX) * T, y = (f.y - camY) * T - (reduz ? 0 : (0.6 - (f.ate - s.t)) * 32);
+      const x = (f.x - camX) * T, y = (f.y - camY) * T - (reduzMovimento.matches ? 0 : (0.6 - (f.ate - s.t)) * 32);
       ctx.strokeText(f.texto, x, y); ctx.fillStyle = f.cor; ctx.fillText(f.texto, x, y);
     }
   }
@@ -256,7 +330,10 @@
     const r = tela.getBoundingClientRect();
     const x = camera.camX + (e.clientX - r.left) / camera.T, y = camera.camY + (e.clientY - r.top) / camera.T;
     const longe = m => Math.hypot(m.x - x, m.y - y);
-    const m = s.monstros.filter(q => longe(q) < 1).sort((a, b) => longe(a) - longe(b))[0];
+    const meuTeto = E.tetoEm(s.mapa, s.heroi.x, s.heroi.y);
+    const descoberto = q => { const t = E.tetoEm(s.mapa, q.x, q.y); return !t || t === meuTeto; };   // escondido sob telhado não vale
+    const folga = q => Math.max(1, R.MONSTROS[q.tipo].tam * 0.6);
+    const m = s.monstros.filter(q => descoberto(q) && longe(q) < folga(q)).sort((a, b) => longe(a) - longe(b))[0];
     if (m) { R.selecionar(s, m.id); placar(); }
   });
 
@@ -291,7 +368,9 @@
   JOGOS.arena = {
     nome: 'Arena (teste)', icone: '⚔️',
     ajuda: [
-      'Derrote todos os monstros para passar de fase. Entre as fases, gaste SP para ficar mais forte.',
+      'Derrote monstros até o chefe aparecer e vença o chefe para passar de fase.',
+      'Procure as escadas: há monstros na floresta, na caverna e, a partir da fase 3, na torre. A seta amarela mostra o caminho.',
+      'Entre as fases, gaste SP no acampamento para ficar mais forte.',
       'Para atacar, toque no monstro ou no botão Atacar (Espaço ou J). O golpe se repete sozinho até ele cair. O botão troca de alvo; tocar no alvo de novo para de atacar.',
       'Celular: o analógico anda. Computador: W A S D ou setas andam, K especial, L cura.',
       'O círculo vermelho avisa que o monstro vai bater: saia de perto.',

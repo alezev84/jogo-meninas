@@ -1,18 +1,26 @@
 'use strict';
 /* Arena (cavaleiro contra monstros): regras puras, sem tela. Usa a grade de RegrasEsconde (mapa, colisão, caminho).
-   O tempo é o do próprio jogo (s.t), então pausar congela tudo. No online, a sala roda estas mesmas contas. */
+   Cada fase tem andares ligados por escadas e um chefe. O tempo é o do jogo (s.t), então pausar congela tudo.
+   AJUSTE DE DIFICULDADE: os números ficam em HEROI, MONSTROS, custo() e FORCA_POR_FASE. */
 globalThis.RegrasArena = (() => {
-  const E = globalThis.RegrasEsconde;
+  const E = globalThis.RegrasEsconde, T = E.T;
 
-  const HEROI = { hp: 120, mp: 60, esp: 100, vel: 4.1, dano: 24, def: 4, alcance: 1.55, areaEspecial: 2.1, visao: 7, perdeAlvo: 10,
-    critico: 0.05, forcaCritico: 1.8, cargaEspecial: 20, recargaAtaque: 0.8, custoCura: 20, cura: 32, recargaCura: 2, escudo: 2.5, mpPorSegundo: 3.5 };
+  const HEROI = { hp: 120, mp: 60, esp: 100, vel: 4.1, dano: 28, def: 4, alcance: 1.55, areaEspecial: 2.4, visao: 7, perdeAlvo: 10,
+    critico: 0.05, forcaCritico: 1.8, cargaEspecial: 22, recargaAtaque: 1, duracaoGolpe: 0.22, duracaoEspecial: 0.45,
+    custoCura: 20, cura: 32, recargaCura: 2, escudo: 2.5, mpPorSegundo: 3.5 };
+  const FORCA_POR_FASE = 0.12, FATIA_PARA_CHEFE = 0.7;
 
-  // Para criar um monstro novo: uma entrada aqui e um desenho em arena.js
+  // Monstro novo: uma entrada aqui e, se quiser outro visual, um desenho em arena.js
   const MONSTROS = {
-    gosma:   { nome: 'Gosma',   hp: 45,  dano: 7,  vel: 2.3, faro: 5.5, alcance: 1.05, recarga: 1.15, aviso: 0.3,  sp: 10, tam: 0.85 },
-    morcego: { nome: 'Morcego', hp: 95,  dano: 13, vel: 2.7, faro: 7.5, alcance: 1.15, recarga: 1.0,  aviso: 0.4,  sp: 25, tam: 1.0 },
-    ogro:    { nome: 'Ogro',    hp: 185, dano: 24, vel: 2.0, faro: 8.5, alcance: 1.35, recarga: 1.35, aviso: 0.65, sp: 55, tam: 1.35 },
+    gosma:   { nome: 'Gosma',   desenho: 'gosma',   hp: 50,  dano: 7,  vel: 2.0, faro: 5.5, alcance: 1.05, recarga: 1.8, aviso: 0.5, sp: 10, tam: 0.85 },
+    morcego: { nome: 'Morcego', desenho: 'morcego', hp: 100, dano: 12, vel: 2.4, faro: 7,   alcance: 1.15, recarga: 1.7, aviso: 0.6, sp: 20, tam: 1.0 },
+    ogro:    { nome: 'Ogro',    desenho: 'ogro',    hp: 190, dano: 22, vel: 1.7, faro: 7.5, alcance: 1.35, recarga: 2.2, aviso: 0.9, sp: 45, tam: 1.35 },
+    reiGosma:  { nome: 'Rei Gosma', desenho: 'gosma',   chefe: true, hp: 420, dano: 20, vel: 1.6, faro: 9, alcance: 1.8, recarga: 2.4, aviso: 1.0, sp: 100, tam: 1.9 },
+    morcegao:  { nome: 'Morcegão',  desenho: 'morcego', chefe: true, hp: 380, dano: 18, vel: 2.5, faro: 9, alcance: 1.7, recarga: 1.9, aviso: 0.8, sp: 120, tam: 1.8 },
+    chefeOgro: { nome: 'Chefe Ogro', desenho: 'ogro',   chefe: true, hp: 560, dano: 32, vel: 1.5, faro: 9, alcance: 2.0, recarga: 2.8, aviso: 1.2, sp: 150, tam: 2.0 },
   };
+  const CHEFES = ['reiGosma', 'morcegao', 'chefeOgro'];
+
   // Melhorias compradas com SP: cada nível custa mais, rende pouco e tem teto pela fase alcançada
   const ATRIBUTOS = {
     vida:    { nome: 'Vida', icone: '❤️', efeito: '+12 de vida' },
@@ -23,10 +31,11 @@ globalThis.RegrasArena = (() => {
     carga:   { nome: 'Especial', icone: '💥', efeito: 'carrega mais rápido' },
   };
   const NIVEL_MAX = 10;
-  const PROGRESSO = { sp: 0, skillEspada: 1, skillDefesa: 1, golpes: 0, pancadas: 0,
-    ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])) };
+  const PROGRESSO = { sp: 0, golpes: 0, pancadas: 0, ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])) };
 
-  const custo = nivel => 50 + 25 * nivel;
+  // Skill por uso: cada nível pede mais prática que o anterior (nível 2 = 30 usos, 3 = 90, 4 = 180, 5 = 300…)
+  const nivelSkill = usos => 1 + Math.floor((Math.sqrt(1 + (8 * usos) / 30) - 1) / 2);
+  const custo = nivel => 80 + 40 * nivel;
   const teto = fase => Math.min(NIVEL_MAX, fase);   // fase = a próxima a jogar
   const maximos = p => ({ hp: HEROI.hp + 12 * p.vida, mp: HEROI.mp + 8 * p.mana, esp: HEROI.esp });
   // Devolve o progresso novo, ou null se não puder comprar
@@ -41,30 +50,127 @@ globalThis.RegrasArena = (() => {
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   const angulo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
   const progressoDe = s => Object.fromEntries(Object.keys(PROGRESSO).map(k => [k, s.heroi[k]]));
+  const rng = seed => () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-  function criarFase(fase = 1, progresso = PROGRESSO) {
-    const mapa = E.criarMapa({ tam: 'medio', dens: 'pouco', seed: 700 + fase * 37 });
-    const heroi = { ...PROGRESSO, ...progresso, x: mapa.centro.x, y: mapa.centro.y, ang: Math.PI / 2,
-      hp: 0, mp: 0, esp: 0, ataque: 0, cura: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false, alvo: null };
+  /* ---------- mapas dos andares (mesmo formato de RegrasEsconde.criarMapa) ---------- */
+  const VIZINHOS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const aberto = (g, i, j) => g[j][i] === T.CHAO && VIZINHOS.every(([a, b]) => g[j + b]?.[i + a] === T.CHAO);
+  const fechar = (w, h, g) => ({ w, h, g, teto: new Uint8Array(w * h), centro: { x: Math.floor(w / 2) + 0.5, y: Math.floor(h / 2) + 0.5 } });
+
+  function caverna(rand) {
+    const W = 36, H = 24, borda = (i, j) => i < 1 || j < 1 || i >= W - 1 || j >= H - 1;
+    for (let tentativa = 0; ; tentativa++) {
+      let g = Array.from({ length: H }, (_, j) => Array.from({ length: W }, (_, i) => (borda(i, j) || rand() < 0.42 ? T.PAREDE : T.CHAO)));
+      for (let passo = 0; passo < 4; passo++) {
+        g = g.map((linha, j) => linha.map((_, i) => (borda(i, j) || VIZINHOS.filter(([a, b]) => g[j + b][i + a] === T.PAREDE).length >= 5 ? T.PAREDE : T.CHAO)));
+      }
+      const ci = W >> 1, cj = H >> 1;
+      for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) g[j][i] = T.CHAO;
+      const visto = new Set([cj * W + ci]), fila = [[ci, cj]];   // só fica o que se alcança do meio
+      for (const [i, j] of fila) for (const [a, b] of VIZINHOS.slice(0, 4)) {
+        const x = i + a, y = j + b;
+        if (g[y][x] === T.CHAO && !visto.has(y * W + x)) { visto.add(y * W + x); fila.push([x, y]); }
+      }
+      if (visto.size < 320 && tentativa < 20) continue;
+      g = g.map((linha, j) => linha.map((t, i) => (visto.has(j * W + i) ? t : T.PAREDE)));
+      for (let k = 0; k < 60; k++) {
+        const i = 1 + Math.floor(rand() * (W - 2)), j = 1 + Math.floor(rand() * (H - 2));
+        if (aberto(g, i, j)) g[j][i] = T.PEDRA;   // só em lugar folgado: não fecha passagem
+      }
+      return fechar(W, H, g);
+    }
+  }
+
+  function torre(rand) {   // seis salas ligadas por portas
+    const W = 22, H = 16;
+    const g = Array.from({ length: H }, (_, j) => Array.from({ length: W }, (_, i) => (i % 7 === 0 || i === W - 1 || j === 0 || j === 8 || j === H - 1 ? T.PAREDE : T.CHAO)));
+    for (const i of [7, 14]) for (const j of [3, 4, 11, 12]) g[j][i] = T.CHAO;
+    for (const i of [3, 4, 10, 11, 17, 18]) g[8][i] = T.CHAO;
+    for (let k = 0; k < 40; k++) {
+      const i = 1 + Math.floor(rand() * (W - 2)), j = 1 + Math.floor(rand() * (H - 2));
+      if (aberto(g, i, j)) g[j][i] = rand() < 0.5 ? T.CAIXA : T.BARRIL;
+    }
+    return fechar(W, H, g);
+  }
+
+  // Casas folgadas (sem telhado, arbusto ou parede encostada): servem para escada e chefe
+  const folgadas = m => E.casas(m).livres.filter(p => aberto(m.g, Math.floor(p.x), Math.floor(p.y)) && !E.tetoEm(m, p.x, p.y));
+  const maisPerto = (lista, p) => lista.reduce((a, b) => (dist(b, p) < dist(a, p) ? b : a));
+
+  function criarFase(fase = 1, progresso = PROGRESSO, semente = Math.floor(Math.random() * 1e9)) {
+    const rand = rng(semente);
+    const sortear = lista => lista[Math.floor(rand() * lista.length)];
+    const chao = E.criarMapa({ tam: 'grande', dens: 'normal', seed: semente });
+    const andares = [
+      { nome: ['Floresta', 'Bosque de outono', 'Campo ao anoitecer'][(fase - 1) % 3], tema: ['floresta', 'outono', 'noite'][(fase - 1) % 3], mapa: chao, escadas: [] },
+      { nome: 'Caverna', tema: 'caverna', mapa: caverna(rand), escadas: [] },
+      ...(fase >= 3 ? [{ nome: 'Torre', tema: 'torre', mapa: torre(rand), escadas: [] }] : []),
+    ];
+
+    // escadas: o térreo liga com cada um dos outros andares
+    const livresChao = folgadas(chao), usadas = [chao.centro];
+    for (let k = 1; k < andares.length; k++) {
+      const longe = livresChao.filter(p => usadas.every(u => dist(u, p) > 12));
+      const aqui = sortear(longe.length ? longe : livresChao);
+      usadas.push(aqui);
+      const m = andares[k].mapa, la = maisPerto(folgadas(m), k === 1 ? m.centro : { x: 3.5, y: 3.5 });
+      andares[0].escadas.push({ x: aqui.x, y: aqui.y, para: k, desce: k === 1 });
+      andares[k].escadas.push({ x: la.x, y: la.y, para: 0, desce: k !== 1 });
+    }
+
+    const forca = 1 + (fase - 1) * FORCA_POR_FASE;
+    let id = 0;
+    const criar = (tipo, p) => {
+      const t = MONSTROS[tipo], hp = Math.round(t.hp * forca);
+      return { id: id++, tipo, x: p.x, y: p.y, hp, hpMax: hp, dano: Math.round(t.dano * forca), espera: 0, preparo: 0, feridoAte: 0, rota: [], recalc: 0 };
+    };
+    const composicao = [
+      { gosma: 3 + Math.min(3, fase), morcego: Math.min(4, 1 + Math.floor(fase / 2)), ogro: fase >= 2 ? 1 : 0 },
+      { gosma: 1, morcego: Math.min(4, 2 + Math.floor(fase / 3)), ogro: 1 },
+      { morcego: 2, ogro: Math.min(2, 1 + Math.floor(fase / 6)) },
+    ];
+    andares.forEach((andar, k) => {
+      const chegada = k === 0 ? chao.centro : andar.escadas[0];
+      const livres = E.casas(andar.mapa).livres.filter(p => dist(p, chegada) > 7), ocupados = [];
+      andar.monstros = Object.entries(composicao[k]).flatMap(([tipo, n]) => Array.from({ length: n }, () => {
+        const folga = livres.filter(p => ocupados.every(o => dist(o, p) > 2.5));
+        const p = sortear(folga.length ? folga : livres);
+        ocupados.push(p);
+        return criar(tipo, p);
+      }));
+    });
+
+    const heroi = { ...PROGRESSO, ...progresso, x: chao.centro.x, y: chao.centro.y, ang: Math.PI / 2,
+      hp: 0, mp: 0, esp: 0, ataque: 0, cura: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false, alvo: null, naEscada: false };
     const max = maximos(heroi);
     heroi.hp = max.hp;
     heroi.mp = max.mp;
+    const total = andares.reduce((n, a) => n + a.monstros.length, 0);
 
-    const lista = [
-      ...Array(2 + Math.min(2, fase)).fill('gosma'),
-      ...Array(1 + Math.floor(fase / 2)).fill('morcego'),
-      ...Array(1 + Math.floor((fase - 1) / 4)).fill('ogro'),
-    ];
-    const forca = 1 + (fase - 1) * 0.18;
-    const livres = E.casas(mapa).livres, ocupados = [];
-    const monstros = lista.map((tipo, id) => {
-      const longe = livres.filter(p => dist(p, heroi) > 6 && ocupados.every(o => dist(o, p) > 1.8));
-      const p = longe[Math.floor(Math.random() * longe.length)] ?? livres[id % livres.length];
-      ocupados.push(p);
-      const m = MONSTROS[tipo], hp = Math.round(m.hp * forca);
-      return { id, tipo, x: p.x, y: p.y, hp, hpMax: hp, dano: Math.round(m.dano * forca), espera: 0, preparo: 0, feridoAte: 0, rota: [], recalc: 0 };
-    });
-    return { fase, mapa, heroi, monstros, t: 0, fim: null };
+    return { fase, andares, andar: 0, heroi, t: 0, fim: null, abates: 0, meta: Math.ceil(total * FATIA_PARA_CHEFE), chefe: null, criar,
+      get mapa() { return this.andares[this.andar].mapa; },
+      get monstros() { return this.andares[this.andar].monstros; },
+      set monstros(lista) { this.andares[this.andar].monstros = lista; } };
+  }
+
+  function chamarChefe(s) {
+    const andar = s.andares.length > 2 && s.fase % 2 === 0 ? 2 : 1;
+    const a = s.andares[andar], chegada = a.escadas[0];
+    const livres = folgadas(a.mapa).filter(p => andar !== s.andar || dist(p, s.heroi) > 6);
+    const p = livres.reduce((x, y) => (dist(y, chegada) > dist(x, chegada) ? y : x));
+    s.chefe = { monstro: s.criar(CHEFES[(s.fase - 1) % CHEFES.length], p), andar };
+    a.monstros.push(s.chefe.monstro);
+    return { tipo: 'chefe', nome: MONSTROS[s.chefe.monstro.tipo].nome, andar: a.nome };
+  }
+
+  // Para onde ir agora (a tela mostra uma seta)
+  function objetivo(s) {
+    const h = s.heroi;
+    const escadaPara = andar => s.andares[s.andar].escadas.find(e => e.para === (s.andar === 0 ? andar : 0));
+    if (s.chefe) return s.chefe.andar === s.andar ? s.chefe.monstro : escadaPara(s.chefe.andar);
+    if (s.monstros.length) return maisPerto(s.monstros, h);
+    const outro = s.andares.findIndex(a => a.monstros.length);
+    return outro < 0 ? null : escadaPara(outro);
   }
 
   // Corpo passa em linha reta? (três raios: centro e os dois ombros)
@@ -73,21 +179,34 @@ globalThis.RegrasArena = (() => {
     return [-1, 0, 1].every(k => E.linhaLivre(m, a.x + ox * k, a.y + oy * k, b.x + ox * k, b.y + oy * k));
   }
 
-  function andar(s, monstro, destino, passo) {
+  function andarAte(s, monstro, destino, passo) {
     const d = dist(monstro, destino);
     if (d < 0.01) return;
     const p = Math.min(passo, d);
     E.mover(s.mapa, monstro, ((destino.x - monstro.x) / d) * p, ((destino.y - monstro.y) / d) * p);
   }
 
-  function levarGolpe(s, bruto) {
-    const h = s.heroi;
-    const def = HEROI.def + h.defesa + (h.skillDefesa - 1) * 1.5;
-    const dano = Math.max(2, Math.round((bruto - def) * (s.t < h.escudoAte ? 0.5 : 1)));
+  function levarGolpe(s, bruto, eventos) {
+    const h = s.heroi, antes = nivelSkill(h.pancadas);
+    const def = HEROI.def + h.defesa + (antes - 1) * 0.75;
+    const dano = Math.max(3, Math.round((bruto - def) * (s.t < h.escudoAte ? 0.5 : 1)));
     h.hp = Math.max(0, h.hp - dano);
     h.esp = Math.min(HEROI.esp, h.esp + 12);
-    if (++h.pancadas % 6 === 0) h.skillDefesa++;
-    return dano;
+    if (nivelSkill(++h.pancadas) > antes) eventos.push({ tipo: 'skill', nome: 'Defesa', nivel: antes + 1 });
+    eventos.push({ tipo: 'apanhou', x: h.x, y: h.y, valor: dano });
+  }
+
+  function usarEscada(s, eventos) {
+    const h = s.heroi, escadas = s.andares[s.andar].escadas;
+    if (h.naEscada) { h.naEscada = escadas.some(e => dist(e, h) < 0.9); return; }   // precisa sair de cima antes de voltar
+    const e = escadas.find(x => dist(x, h) < 0.5);
+    if (!e) return;
+    s.monstros.forEach(m => { m.preparo = 0; });
+    const de = s.andar;
+    s.andar = e.para;
+    const chegada = s.andares[s.andar].escadas.find(x => x.para === de);
+    Object.assign(h, { x: chegada.x, y: chegada.y, alvo: null, naEscada: true });
+    eventos.push({ tipo: 'andar', nome: s.andares[s.andar].nome });
   }
 
   /* Avança o jogo em dt segundos. entrada = { x, y } (direção). Devolve os acontecimentos para a tela mostrar. */
@@ -106,6 +225,7 @@ globalThis.RegrasArena = (() => {
       E.mover(s.mapa, h, entrada.x * v, entrada.y * v);
       h.ang = Math.atan2(entrada.y, entrada.x);
     }
+    usarEscada(s, eventos);
 
     for (const m of s.monstros) {
       const tipo = MONSTROS[m.tipo], d = dist(m, h);
@@ -115,7 +235,7 @@ globalThis.RegrasArena = (() => {
       if (m.preparo > 0) {   // parado, avisando o golpe: dá tempo de fugir
         m.preparo -= dt;
         if (m.preparo <= 0 && d <= tipo.alcance + 0.35 && E.linhaLivre(s.mapa, m.x, m.y, h.x, h.y)) {
-          eventos.push({ tipo: 'apanhou', x: h.x, y: h.y, valor: levarGolpe(s, m.dano) });
+          levarGolpe(s, m.dano, eventos);
           if (h.hp <= 0) { s.fim = 'derrota'; break; }
         }
         continue;
@@ -125,11 +245,11 @@ globalThis.RegrasArena = (() => {
       if (livre && d <= tipo.alcance) {
         if (m.espera <= 0) { m.preparo = tipo.aviso; m.espera = tipo.recarga; }
       } else if (livre) {
-        andar(s, m, h, tipo.vel * dt);
+        andarAte(s, m, h, tipo.vel * dt);
       } else {
         if (m.recalc <= 0 || !m.rota.length) { m.rota = E.caminho(s.mapa, m, h); m.recalc = 0.5; }
         if (m.rota[0] && dist(m, m.rota[0]) < 0.15) m.rota.shift();
-        if (m.rota[0]) andar(s, m, m.rota[0], tipo.vel * dt);
+        if (m.rota[0]) andarAte(s, m, m.rota[0], tipo.vel * dt);
       }
     }
 
@@ -166,24 +286,33 @@ globalThis.RegrasArena = (() => {
     return [];
   }
 
+  // Bicho grande pode ser atingido de um pouco mais longe
+  const alcanceContra = m => HEROI.alcance + Math.max(0, MONSTROS[m.tipo].tam - 1) * 0.6;
+
   function ferir(s, monstros, mult, especial) {
-    const h = s.heroi;
-    const base = (HEROI.dano + 2 * h.forca) * (1 + (h.skillEspada - 1) * 0.1) * mult;
+    const h = s.heroi, antes = nivelSkill(h.golpes);
+    const base = (HEROI.dano + 2 * h.forca) * (1 + (antes - 1) * 0.05) * mult;
     const eventos = monstros.map(m => {
       const critico = Math.random() < HEROI.critico + 0.04 * h.critico;
       const valor = Math.round(base * (critico ? HEROI.forcaCritico : 1));
       m.hp = Math.max(0, m.hp - valor);
       m.feridoAte = s.t + 0.18;
-      if (m.hp === 0) h.sp += MONSTROS[m.tipo].sp;
       return { tipo: 'acertou', x: m.x, y: m.y, valor, critico, especial };
     });
     h.ataque = HEROI.recargaAtaque;
-    h.golpeAte = s.t + 0.16;
+    h.golpeAte = s.t + (especial ? HEROI.duracaoEspecial : HEROI.duracaoGolpe);
     h.golpeEspecial = especial;
-    if (++h.golpes % 8 === 0) h.skillEspada++;
+    if (nivelSkill(++h.golpes) > antes) eventos.push({ tipo: 'skill', nome: 'Espada', nivel: antes + 1 });
+
+    const mortos = monstros.filter(m => m.hp === 0);
     s.monstros = s.monstros.filter(m => m.hp > 0);
+    for (const m of mortos) {
+      h.sp += MONSTROS[m.tipo].sp;
+      if (MONSTROS[m.tipo].chefe) s.fim = 'vitoria';
+      else s.abates++;
+    }
     if (!s.monstros.some(m => m.id === h.alvo)) h.alvo = null;
-    if (!s.monstros.length) s.fim = 'vitoria';
+    if (!s.fim && !s.chefe && s.abates >= s.meta) eventos.push(chamarChefe(s));
     return eventos;
   }
 
@@ -192,10 +321,10 @@ globalThis.RegrasArena = (() => {
     if (s.fim || !alvo) return;
     const d = dist(h, alvo);
     if (d > HEROI.perdeAlvo) { h.alvo = null; return; }
-    if (d > HEROI.alcance || !E.linhaLivre(s.mapa, h.x, h.y, alvo.x, alvo.y)) return;   // continua marcado
+    if (d > alcanceContra(alvo) || !E.linhaLivre(s.mapa, h.x, h.y, alvo.x, alvo.y)) return;   // continua marcado
     h.ang = angulo(h, alvo);
     if (h.ataque > 0) return;
-    h.esp = Math.min(HEROI.esp, h.esp + HEROI.cargaEspecial + 2 * h.carga);
+    h.esp = Math.min(HEROI.esp, h.esp + HEROI.cargaEspecial + 3 * h.carga);
     eventos.push(...ferir(s, [alvo], 1, false));
   }
 
@@ -221,5 +350,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, progressoDe };
+  return { HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, progressoDe };
 })();
