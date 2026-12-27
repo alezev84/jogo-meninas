@@ -6,19 +6,19 @@
   const tela = $('arn-tela');
   const ctx = tela.getContext('2d');
   const teclas = new Set(), analogico = { x: 0, y: 0 };
-  let s = null, save = null, sprite = null, efeitos = [], raf = 0, ultimo = 0, camera = null, apagarArmado = false;
+  let s = null, save = null, sprite = null, efeitos = [], raf = 0, ultimo = 0, camera = null, apagarArmado = false, rugido = null, proximoRugido = 0;
 
   /* ---------- personagem salvo (por perfil) ---------- */
   function carregar() {   // sempre validado
     const d = Dados.ler(CHAVE) ?? {};
     const n = (v, min) => (Number.isFinite(v) && v >= min ? Math.floor(v) : min);
-    return { recorde: n(d.fase, 0), fase: n(d.jogo?.fase, 1), progresso: R.validar(d.jogo) };
+    return { recorde: n(d.fase, 0), ajuda: d.ajuda === true, fase: n(d.jogo?.fase, 1), progresso: R.validar(d.jogo) };
   }
   function salvar() {
-    const ok = Dados.gravar(CHAVE, { fase: save.recorde, jogo: { fase: save.fase, ...save.progresso } });
+    const ok = Dados.gravar(CHAVE, { fase: save.recorde, ajuda: save.ajuda, jogo: { fase: save.fase, ...save.progresso } });
     if (!ok) avisar('Atenção: não consegui salvar neste aparelho.');
   }
-  const novoPersonagem = () => ({ recorde: save.recorde, fase: 1, progresso: { ...R.PROGRESSO } });
+  const novoPersonagem = () => ({ recorde: save.recorde, ajuda: save.ajuda, fase: 1, progresso: { ...R.PROGRESSO } });
 
   function mostrar(qual) {
     for (const nome of ['inicio', 'jogo', 'melhorias']) $(`arn-${nome}`).classList.toggle('hidden', nome !== qual);
@@ -31,7 +31,26 @@
     escrever('arn-comecar', tem ? '▶️ Continuar' : '▶️ Começar');
     escrever('arn-novo', '🗑️ Novo personagem');
     $('arn-novo').classList.toggle('hidden', !tem);
+    mostrarSeta();
     mostrar('inicio');
+  }
+
+  // Seta de ajuda: opcional, fica salva no perfil
+  function mostrarSeta() {
+    document.querySelectorAll('.arn-seta').forEach(b => {
+      b.textContent = `🧭 Seta de ajuda: ${save.ajuda ? 'ligada' : 'desligada'}`;
+      b.setAttribute('aria-pressed', String(save.ajuda));
+    });
+  }
+
+  /* ---------- pergaminho (o jogo pausa enquanto ele está aberto) ---------- */
+  function abrirPergaminho(titulo, texto) {
+    const d = $('arn-pergaminho');
+    $('arn-per-titulo').textContent = titulo;
+    $('arn-per-texto').textContent = texto;
+    teclas.clear();
+    analogico.x = analogico.y = 0;
+    if (!d.open) d.showModal();
   }
 
   function telaMelhorias() {
@@ -59,7 +78,7 @@
     escrever('arn-fase', `Fase ${s.fase} · ${s.andares[s.andar].nome}`);
     const q = s.quest;
     const meta = s.chefe ? '👑 Derrote o chefe'
-      : q ? `🏺 ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
+      : q ? `🕯️ ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
       : `Chefe: ${s.abates}/${s.meta}`;
     escrever('arn-resto', `${meta} · SP ${h.sp}`);
     escrever('arn-skills', `Espada Nv.${R.nivelSkill(h.golpes)} · Defesa Nv.${R.nivelSkill(h.pancadas)}`);
@@ -89,7 +108,11 @@
     teclas.clear();
     mostrar('jogo');
     $('arn-seguir').classList.add('hidden');
-    avisar(s.quest ? 'Quest: ache 3 relíquias e coloque nos altares. Siga a seta amarela.' : 'Derrote monstros para o chefe aparecer. Siga a seta amarela.');
+    rugido = null;
+    proximoRugido = 1.5;
+    avisar('');
+    if (s.quest) abrirPergaminho(`Fase ${s.fase}: missão`, 'Algo estranho aconteceu nesta floresta. Há um pergaminho no chão, logo acima de você: passe por cima para ler.');
+    else abrirPergaminho(`Fase ${s.fase}: caçada`, R.dica(s));
     placar();
     tela.focus({ preventScroll: true });
     cancelAnimationFrame(raf);
@@ -114,6 +137,7 @@
       else if (e.tipo === 'semMana') avisar('Mana insuficiente para curar.');
       else if (e.tipo === 'semAlvo') avisar('Nenhum monstro à vista.');
       else if (e.tipo === 'quest') avisar(e.texto);
+      else if (e.tipo === 'pergaminho') abrirPergaminho(e.titulo, e.texto);
       else if (e.tipo === 'andar') avisar(`Você chegou em: ${e.nome}.`);
       else if (e.tipo === 'chefe') avisar(`👑 ${e.nome} apareceu em: ${e.andar}!`);
       else if (e.tipo === 'skill') avisar(`${e.nome} subiu para o nível ${e.nivel}!`);
@@ -198,13 +222,14 @@
     esdEtiqueta(ctx, e.x, e.y - 0.8, `${e.desce ? '⬇' : '⬆'} ${nome}`);
   }
 
-  function reliquia(x, y) {   // vaso dourado
-    quadrado(x - 0.1, y - 0.28, 0.2, 0.1, '#f2c72e');
-    circulo(x, y, 0.22, '#f2c72e');
-    quadrado(x - 0.14, y + 0.18, 0.28, 0.08, '#c99a1e');
-    circulo(x, y, 0.08, '#3d8bd4');
-    circulo(x - 0.09, y - 0.08, 0.05, '#fff8');
+  function castical(x, y, aceso) {
+    quadrado(x - 0.18, y + 0.16, 0.36, 0.08, '#c99a1e');
+    quadrado(x - 0.05, y - 0.14, 0.1, 0.32, '#f2c72e');
+    quadrado(x - 0.14, y - 0.18, 0.28, 0.07, '#f2c72e');
+    quadrado(x - 0.05, y - 0.36, 0.1, 0.18, '#fff6e0');
+    if (aceso) circulo(x, y - 0.44, 0.09 + (reduzMovimento.matches ? 0 : Math.sin(s.t * 9 + x) * 0.015), '#ff9f2e');
   }
+  const brilho = (x, y) => circulo(x, y, 0.46 + (reduzMovimento.matches ? 0 : Math.sin(s.t * 4) * 0.05), '#ffe9a866');
 
   function quest() {
     const q = s.quest;
@@ -212,18 +237,49 @@
     if (s.andar === 0) q.altares.forEach(a => {
       quadrado(a.x - 0.38, a.y - 0.1, 0.76, 0.5, '#74777f');
       quadrado(a.x - 0.44, a.y - 0.2, 0.88, 0.16, '#b9bdc6');
-      if (a.cheio) reliquia(a.x, a.y - 0.4);
+      if (a.cheio) castical(a.x, a.y - 0.42, true);
     });
     q.itens.filter(i => i.andar === s.andar).forEach(i => {
       if (i.coisa === 'bau') {
         quadrado(i.x - 0.42, i.y - 0.2, 0.84, 0.56, '#8b5e34');
         quadrado(i.x - 0.42, i.y - (i.pego ? 0.5 : 0.3), 0.84, 0.18, '#a8754a');
         quadrado(i.x - 0.07, i.y - 0.08, 0.14, 0.18, i.pego ? '#241d31' : '#f2c72e');
+      } else if (i.coisa === 'pergaminho') {
+        const y = i.y + (reduzMovimento.matches ? 0 : Math.sin(s.t * 3) * 0.08);   // flutua
+        brilho(i.x, y);
+        quadrado(i.x - 0.24, y - 0.28, 0.48, 0.56, '#f3e2b3');
+        quadrado(i.x - 0.3, y - 0.34, 0.6, 0.1, '#c9a86a'); quadrado(i.x - 0.3, y + 0.24, 0.6, 0.1, '#c9a86a');
+        quadrado(i.x - 0.15, y - 0.14, 0.3, 0.05, '#7a5b32'); quadrado(i.x - 0.15, y, 0.3, 0.05, '#7a5b32');
+        circulo(i.x, y + 0.15, 0.07, '#c0392b');
       } else if (!i.pego) {
-        circulo(i.x, i.y, 0.42 + (reduzMovimento.matches ? 0 : Math.sin(s.t * 4) * 0.05), '#ffe9a855');   // brilho para chamar atenção
-        reliquia(i.x, i.y);
+        brilho(i.x, i.y);
+        castical(i.x, i.y, false);
       }
     });
+  }
+
+  /* Bicho por perto, mas fora da tela: o barulho aparece na borda, do lado de onde vem (como no Tibia) */
+  const BARULHOS = { gosma: 'blub…', morcego: 'iiik!', ogro: 'grrr…' };
+  function barulho(camX, camY, T, w, h) {
+    const hr = s.heroi, grande = m => R.MONSTROS[m.tipo].tam > 1.4;
+    const escondido = m => { const t = E.tetoEm(s.mapa, m.x, m.y); return t && t !== E.tetoEm(s.mapa, hr.x, hr.y); };
+    const fora = m => m.x < camX || m.x > camX + w / T || m.y < camY || m.y > camY + h / T || escondido(m);
+    if (s.t >= proximoRugido) {
+      proximoRugido = s.t + 2.5 + Math.random() * 2;
+      const longe = m => Math.hypot(m.x - hr.x, m.y - hr.y);
+      const perto = s.monstros.filter(m => fora(m) && longe(m) < (grande(m) ? 18 : 9)).sort((a, b) => grande(b) - grande(a) || longe(a) - longe(b));
+      rugido = perto.length ? { monstro: perto[0], ate: s.t + 1.6 } : null;
+    }
+    if (!rugido || rugido.ate < s.t || !s.monstros.includes(rugido.monstro)) return;
+    const m = rugido.monstro, alto = grande(m);
+    ctx.font = `italic 700 ${alto ? 22 : 16}px system-ui, sans-serif`;
+    ctx.lineWidth = 4;
+    const texto = alto ? 'GROOAR!' : BARULHOS[R.MONSTROS[m.tipo].desenho];
+    const margem = ctx.measureText(texto).width / 2 + 10;
+    const x = Math.max(margem, Math.min(w - margem, (m.x - camX) * T)), y = Math.max(28, Math.min(h - 16, (m.y - camY) * T));
+    ctx.strokeText(texto, x, y);
+    ctx.fillStyle = alto ? '#ff8a5c' : '#fff';
+    ctx.fillText(texto, x, y);
   }
 
   function lamina(x, y, giro, cor) {   // espada apontando para "giro", com o cabo perto do corpo
@@ -296,7 +352,7 @@
     andar.escadas.forEach(e => escada(e, s.andares[e.para].nome));
     quest();
     andar.monstros.forEach(mo => monstro(mo, hr));
-    andar.monstros.filter(mo => mo.tipo === 'guardiao').forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, '🔑 Guardião'));
+    andar.monstros.filter(mo => R.MONSTROS[mo.tipo].guardiao).forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, R.MONSTROS[mo.tipo].nome));
 
     if (hr.escudoAte > s.t) anel(hr.x, hr.y, 0.6, '#5cf28a', 0.08);
     const atras = hr.golpeAte <= s.t && Math.sin(hr.ang) < -0.35;   // andando para cima, a espada fica atrás do corpo
@@ -320,7 +376,7 @@
     if (hr.ataque > 0) barra(hr.x, hr.y + 0.74, 1.1, 0.07, 1 - hr.ataque / R.HEROI.recargaAtaque, '#fff');
 
     // seta para o próximo objetivo
-    const alvo = R.objetivo(s);
+    const alvo = save.ajuda ? R.objetivo(s) : null;
     if (alvo && Math.hypot(alvo.x - hr.x, alvo.y - hr.y) > 4.5) {
       ctx.save();
       ctx.translate(hr.x, hr.y);
@@ -338,6 +394,7 @@
       const x = (f.x - camX) * T, y = (f.y - camY) * T - (reduzMovimento.matches ? 0 : (0.6 - (f.ate - s.t)) * 32);
       ctx.strokeText(f.texto, x, y); ctx.fillStyle = f.cor; ctx.fillText(f.texto, x, y);
     }
+    barulho(camX, camY, T, w, h);
   }
 
   /* ---------- controles ---------- */
@@ -374,6 +431,13 @@
 
   $('arn-seguir').addEventListener('click', () => (s.fim === 'vitoria' ? telaMelhorias() : comecar()));
   $('arn-acampar').addEventListener('click', telaMelhorias);
+  $('arn-dica').addEventListener('click', () => { if (s) abrirPergaminho('Seu objetivo', R.dica(s)); });
+  document.querySelectorAll('.arn-seta').forEach(b => b.addEventListener('click', () => {
+    save.ajuda = !save.ajuda;
+    salvar();
+    mostrarSeta();
+  }));
+  $('arn-pergaminho').addEventListener('close', () => { if (s) tela.focus({ preventScroll: true }); });
   $('arn-comecar').addEventListener('click', () => (save.fase > 1 ? telaMelhorias() : comecar()));
   $('arn-ir').addEventListener('click', comecar);
   $('arn-novo').addEventListener('click', () => {
@@ -394,6 +458,7 @@
   });
 
   function parar() {
+    $('arn-pergaminho').close();
     cancelAnimationFrame(raf);
     s = null;
     teclas.clear();
@@ -404,8 +469,8 @@
     nome: 'Arena (teste)', icone: '⚔️',
     ajuda: [
       'Derrote monstros até o chefe aparecer e vença o chefe para passar de fase.',
-      'A cada 3 fases há uma quest: ache 3 relíquias (uma está num baú trancado) e coloque nos altares. Basta passar por cima.',
-      'Procure as escadas: há monstros na floresta, na caverna e, a partir da fase 3, na torre. A seta amarela mostra o caminho.',
+      'A cada 3 fases há uma missão contada em pergaminhos. Passe por cima para ler e para pegar os itens.',
+      'Procure as escadas: há monstros na floresta, na caverna e, a partir da fase 3, na torre. Os barulhos na borda da tela mostram onde há bichos. Se quiser, ligue a seta de ajuda.',
       'Entre as fases, gaste SP no acampamento para ficar mais forte.',
       'Para atacar, toque no monstro ou no botão Atacar (Espaço ou J). O golpe se repete sozinho até ele cair. O botão troca de alvo; tocar no alvo de novo para de atacar.',
       'Celular: o analógico anda. Computador: W A S D ou setas andam, K especial, L cura.',

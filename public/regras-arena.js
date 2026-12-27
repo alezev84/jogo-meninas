@@ -1,7 +1,7 @@
 'use strict';
 /* Arena (cavaleiro contra monstros): regras puras, sem tela. Usa a grade de RegrasEsconde (mapa, colisão, caminho).
    Cada fase tem andares ligados por escadas e um chefe;
-   a cada 3 fases, o chefe só aparece depois da quest (relíquias nos altares). O tempo é o do jogo (s.t), então pausar congela tudo.
+   a cada 3 fases, o chefe só aparece depois da quest (castiçais no altar, contada por pergaminhos). O tempo é o do jogo (s.t), então pausar congela tudo.
    AJUSTE DE DIFICULDADE: os números ficam em HEROI, MONSTROS, custo() e FORCA_POR_FASE. */
 globalThis.RegrasArena = (() => {
   const E = globalThis.RegrasEsconde, T = E.T;
@@ -19,7 +19,10 @@ globalThis.RegrasArena = (() => {
     reiGosma:  { nome: 'Rei Gosma', desenho: 'gosma',   chefe: true, hp: 420, dano: 20, vel: 1.6, faro: 9, alcance: 1.8, recarga: 2.4, aviso: 1.0, sp: 100, tam: 1.9 },
     morcegao:  { nome: 'Morcegão',  desenho: 'morcego', chefe: true, hp: 380, dano: 18, vel: 2.5, faro: 9, alcance: 1.7, recarga: 1.9, aviso: 0.8, sp: 120, tam: 1.8 },
     chefeOgro: { nome: 'Chefe Ogro', desenho: 'ogro',   chefe: true, hp: 560, dano: 32, vel: 1.5, faro: 9, alcance: 2.0, recarga: 2.8, aviso: 1.2, sp: 150, tam: 2.0 },
-    guardiao:  { nome: 'Guardião', desenho: 'ogro', guardiao: true, hp: 260, dano: 24, vel: 1.7, faro: 7, alcance: 1.6, recarga: 2.4, aviso: 0.9, sp: 80, tam: 1.6 },
+    // guardiões da quest: "premio" é o castiçal (1 ou 2) ou a chave do baú
+    ogroVermelho:   { nome: 'Ogro Vermelho',  desenho: 'ogro',    guardiao: true, premio: 1,       hp: 260, dano: 22, vel: 1.6, faro: 7, alcance: 1.6, recarga: 2.4, aviso: 0.9, sp: 80, tam: 1.6 },
+    morcegoGigante: { nome: 'Morcego Gigante', desenho: 'morcego', guardiao: true, premio: 2,       hp: 230, dano: 18, vel: 2.4, faro: 7, alcance: 1.5, recarga: 1.9, aviso: 0.7, sp: 80, tam: 1.7 },
+    gosmaGigante:   { nome: 'Gosma Gigante',  desenho: 'gosma',   guardiao: true, premio: 'chave', hp: 250, dano: 18, vel: 1.6, faro: 6, alcance: 1.5, recarga: 2.2, aviso: 0.8, sp: 80, tam: 1.7 },
   };
   const CHEFES = ['reiGosma', 'morcegao', 'chefeOgro'];
   const ehQuest = fase => fase % 3 === 0;
@@ -157,48 +160,107 @@ globalThis.RegrasArena = (() => {
       set monstros(lista) { this.andares[this.andar].monstros = lista; } };
   }
 
-  /* ---------- quest: 3 relíquias nos altares. Duas estão pelos andares; a terceira, num baú na torre,
-     cuja chave fica com o Guardião da caverna. Com os 3 altares cheios, o chefe sai do portal. ---------- */
+  /* ---------- quest: devolver 3 castiçais ao altar mágico. Pergaminhos contam o próximo passo.
+     1º com o Ogro Vermelho (floresta), 2º com o Morcego Gigante (caverna), 3º num baú na torre,
+     cuja chave a Gosma Gigante engoliu. Com o altar completo, o chefe sai do portal. ---------- */
   function criarQuest(andares, sortear, criar) {
-    const c = andares[0].mapa.centro;
-    // lugar folgado e distante de "de": sorteia entre os 12 mais longe
-    const distante = (k, de, evitar = []) => {
-      const livres = folgadas(andares[k].mapa).filter(p => [...andares[k].escadas, ...evitar].every(o => dist(o, p) > 3));
-      return sortear(livres.sort((a, b) => dist(b, de) - dist(a, de)).slice(0, 12));
-    };
-    const floresta = distante(0, c), caverna = distante(1, andares[1].escadas[0]), torre = distante(2, andares[2].escadas[0]);
-    andares[1].monstros.push(criar('guardiao', distante(1, andares[1].escadas[0], [caverna])));
-    return { chave: false, mochila: 0, portal: false, avisouBau: false,
+    const chao = andares[0].mapa, c = chao.centro;
+    const longeDasEscadas = k => folgadas(andares[k].mapa).filter(p => andares[k].escadas.every(o => dist(o, p) > 3));
+    // lugar distante de "de": sorteia entre os 10 mais longe
+    const distante = (k, de, evitar = []) => sortear(longeDasEscadas(k).filter(p => evitar.every(o => dist(o, p) > 4))
+      .sort((a, b) => dist(b, de) - dist(a, de)).slice(0, 10));
+
+    // altar: três casas lado a lado, a uma boa caminhada do começo
+    const livres = longeDasEscadas(0), tem = new Set(livres.map(p => `${p.x},${p.y}`));
+    const trios = livres.filter(p => tem.has(`${p.x - 1},${p.y}`) && tem.has(`${p.x + 1},${p.y}`));
+    const medios = trios.filter(p => dist(p, c) > 10 && dist(p, c) < 18);
+    const altar = sortear(medios.length ? medios : trios);
+
+    andares[0].monstros.push(criar('ogroVermelho', distante(0, c, [altar])));
+    andares[1].monstros.push(criar('morcegoGigante', distante(1, andares[1].escadas[0])));
+    const gosma = distante(2, andares[2].escadas[0]);
+    andares[2].monstros.push(criar('gosmaGigante', gosma));
+    const bau = distante(2, andares[2].escadas[0], [gosma]);
+
+    return { lido: false, chave: false, mochila: 0, pegos: [], portal: false, sobre: null,
       itens: [
-        { coisa: 'reliquia', andar: 0, x: floresta.x, y: floresta.y, pego: false },
-        { coisa: 'reliquia', andar: 1, x: caverna.x, y: caverna.y, pego: false },
-        { coisa: 'bau', andar: 2, x: torre.x, y: torre.y, pego: false },
+        { coisa: 'pergaminho', id: 'inicio', andar: 0, x: c.x, y: c.y - 1 },
+        { coisa: 'pergaminho', id: 'altar', andar: 0, x: altar.x, y: altar.y + 1 },
+        { coisa: 'bau', n: 3, andar: 2, x: bau.x, y: bau.y, pego: false },
       ],
-      altares: [-1, 0, 1].map(dx => ({ coisa: 'altar', andar: 0, x: c.x + dx, y: c.y - 1, cheio: false })) };   // dentro da casa central
+      altares: [-1, 0, 1].map(dx => ({ coisa: 'altar', andar: 0, x: altar.x + dx, y: altar.y, cheio: false })) };
   }
+
+  const proximoCastical = q => [1, 2, 3].find(n => !q.pegos.includes(n));
+  const guardiaoDe = (s, premio) => {
+    for (let andar = 0; andar < s.andares.length; andar++) {
+      const m = s.andares[andar].monstros.find(x => MONSTROS[x.tipo].premio === premio);
+      if (m) return { andar, x: m.x, y: m.y };
+    }
+    return null;
+  };
+
+  // O que fazer agora, em palavras (pergaminhos e botão "Ver objetivo")
+  function dica(s) {
+    if (s.chefe) return `${MONSTROS[s.chefe.monstro.tipo].nome} apareceu em: ${s.andares[s.chefe.andar].nome}. Vença o chefe para passar de fase!`;
+    const q = s.quest;
+    if (!q) return `Derrote ${s.meta} monstros para o chefe aparecer e depois vença o chefe. Procure as escadas: há monstros em ${s.andares.map(a => a.nome).join(', ')}. Já foram ${s.abates}.`;
+    if (!q.lido) return 'Os três castiçais do altar mágico foram roubados e o portal se fechou. Encontre o altar na floresta: lá está a primeira pista.';
+    const n = proximoCastical(q);
+    if (n === 1) return guardiaoDe(s, 1) ? 'O Ogro Vermelho guarda o primeiro castiçal de ouro. Ele vive nas beiradas da floresta.' : 'O primeiro castiçal caiu na floresta. Volte para pegá-lo.';
+    if (n === 2) return guardiaoDe(s, 2) ? 'Um Morcego Gigante guarda o segundo castiçal no fundo da caverna.' : 'O segundo castiçal caiu na caverna. Volte para pegá-lo.';
+    if (n === 3) return q.chave ? 'A chave é sua! Abra o baú no alto da torre.' : 'O terceiro castiçal está num baú trancado na torre. Uma Gosma Gigante engoliu a chave.';
+    return 'Você tem tudo. Coloque os castiçais no altar mágico.';
+  }
+  const pergaminho = (titulo, texto) => ({ tipo: 'pergaminho', titulo, texto });
 
   function usarQuest(s, eventos) {
     const q = s.quest, h = s.heroi;
     if (!q || q.portal) return;
     const aqui = o => o.andar === s.andar && dist(o, h) < 0.7;
-    for (const item of q.itens.filter(i => !i.pego)) {
-      if (!aqui(item)) { if (item.coisa === 'bau' && item.andar === s.andar && dist(item, h) > 2) q.avisouBau = false; continue; }
-      if (item.coisa === 'bau' && !q.chave) {
-        if (!q.avisouBau) eventos.push({ tipo: 'quest', texto: 'Baú trancado. O Guardião da caverna tem a chave.' });
-        q.avisouBau = true;
+    if (q.sobre && (q.sobre.andar !== s.andar || dist(q.sobre, h) > 1.2)) q.sobre = null;   // só relê depois de sair de perto
+
+    for (const item of q.itens.filter(i => !i.pego && aqui(i))) {
+      if (item.coisa === 'pergaminho' || (item.coisa === 'bau' && !q.chave)) {
+        if (q.sobre === item) continue;
+        q.sobre = item;
+        if (item.id === 'altar') q.lido = true;
+        eventos.push(pergaminho(item.coisa === 'bau' ? 'Baú trancado' : item.id === 'altar' ? 'O altar mágico' : 'Um velho pergaminho',
+          item.coisa === 'bau' ? 'Falta a chave. Dizem que a Gosma Gigante da torre a engoliu.' : dica(s)));
         continue;
       }
       item.pego = true;
+      q.lido = true;
+      q.pegos.push(item.n);
       q.mochila++;
-      eventos.push({ tipo: 'quest', texto: 'Você achou uma relíquia! Leve até os altares na casa do começo.' });
+      eventos.push(pergaminho('Castiçal de ouro!', `Ele deve voltar ao altar mágico. ${proximoCastical(q) ? dica(s) : 'Era o último!'}`));
     }
     for (const altar of q.altares) {
       if (altar.cheio || !q.mochila || !aqui(altar)) continue;
       altar.cheio = true;
       q.mochila--;
-      eventos.push({ tipo: 'quest', texto: `Relíquia no altar: ${q.altares.filter(a => a.cheio).length} de 3.` });
+      eventos.push({ tipo: 'quest', texto: `Castiçal no altar: ${q.altares.filter(a => a.cheio).length} de 3.` });
     }
-    if (q.altares.every(a => a.cheio)) { q.portal = true; eventos.push(chamarChefe(s)); }
+    if (q.altares.every(a => a.cheio)) {
+      q.portal = true;
+      eventos.push(chamarChefe(s));
+      eventos.push(pergaminho('O portal se abriu!', dica(s)));
+    }
+  }
+
+  // Guardião caiu: deixa o castiçal no chão (fora das escadas) ou entrega a chave
+  function premiar(s, monstro, eventos) {
+    const { premio, nome } = MONSTROS[monstro.tipo], q = s.quest;
+    if (premio === 'chave') {
+      q.chave = true;
+      eventos.push(pergaminho('A chave do baú!', dica(s)));
+      return;
+    }
+    const andar = s.andares[s.andar];
+    const naEscada = andar.escadas.some(e => dist(e, monstro) < 1.2);
+    const p = naEscada ? maisPerto(folgadas(andar.mapa).filter(f => andar.escadas.every(e => dist(e, f) >= 1.2)), monstro) : monstro;
+    q.itens.push({ coisa: 'castical', n: premio, andar: s.andar, x: p.x, y: p.y, pego: false });
+    eventos.push({ tipo: 'quest', texto: `${nome} deixou cair algo brilhante!` });
   }
 
   function chamarChefe(s) {
@@ -219,17 +281,13 @@ globalThis.RegrasArena = (() => {
     const h = s.heroi;
     const escadaPara = andar => s.andares[s.andar].escadas.find(e => e.para === (s.andar === 0 ? andar : 0));
     if (s.chefe) return s.chefe.andar === s.andar ? s.chefe.monstro : escadaPara(s.chefe.andar);
-    if (s.quest) {   // próximo passo da quest; no mesmo andar, o mais perto
-      const q = s.quest, guardiao = s.andares[1].monstros.find(m => m.tipo === 'guardiao');
-      const metas = [
-        ...q.itens.filter(i => !i.pego && (i.coisa !== 'bau' || q.chave)),
-        ...(guardiao ? [{ andar: 1, x: guardiao.x, y: guardiao.y }] : []),
-      ];
-      const altares = q.mochila ? q.altares.filter(a => !a.cheio) : [];
-      const aqui = [...metas, ...altares].filter(o => o.andar === s.andar);
-      if (aqui.length) return maisPerto(aqui, h);
-      const proxima = metas[0] ?? altares[0];
-      return proxima ? escadaPara(proxima.andar) : null;
+    if (s.quest) {   // próximo passo da quest
+      const q = s.quest, n = proximoCastical(q);
+      const altar = q.mochila && (s.andar === 0 || !n) ? q.altares.find(a => !a.cheio) : null;
+      const alvo = !q.lido ? q.itens.find(i => i.id === 'altar')
+        : altar ?? q.itens.find(i => !i.pego && i.n === n && (i.coisa === 'castical' || q.chave)) ?? guardiaoDe(s, n === 3 ? 'chave' : n);
+      if (!alvo) return null;
+      return alvo.andar === s.andar ? alvo : escadaPara(alvo.andar);
     }
     if (s.monstros.length) return maisPerto(s.monstros, h);
     const outro = s.andares.findIndex(a => a.monstros.length);
@@ -372,7 +430,7 @@ globalThis.RegrasArena = (() => {
     s.monstros = s.monstros.filter(m => m.hp > 0);
     for (const m of mortos) {
       h.sp += MONSTROS[m.tipo].sp;
-      if (MONSTROS[m.tipo].guardiao) { s.quest.chave = true; eventos.push({ tipo: 'quest', texto: '🔑 Você pegou a chave! O baú está na torre.' }); }
+      if (MONSTROS[m.tipo].guardiao) premiar(s, m, eventos);
       if (MONSTROS[m.tipo].chefe) s.fim = 'vitoria';
       else s.abates++;
     }
@@ -415,5 +473,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, progressoDe };
+  return { ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();
