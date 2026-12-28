@@ -37,21 +37,78 @@ globalThis.RegrasArena = (() => {
     carga:   { nome: 'Especial', icone: '💥', efeito: 'carrega mais rápido' },
   };
   const NIVEL_MAX = 10;
-  const PROGRESSO = { sp: 0, golpes: 0, pancadas: 0, ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])) };
+
+  /* ---------- equipamentos ----------
+     Um item é o texto "tipo:material" (ex.: "machado:3"). Item novo: uma entrada em ITENS e um ícone em icones-arena.js */
+  const MATERIAIS = [
+    { nome: 'ferro', cor: '#c3ccd9' }, { nome: 'aço', cor: '#6fb4ff' }, { nome: 'ouro', cor: '#f2c72e' },
+    { nome: 'rubi', cor: '#ff5d6c' }, { nome: 'dragão', cor: '#b77bff' },
+  ];
+  const ITENS = {
+    espada:   { nome: 'Espada', lugar: 'arma', bonus: n => ({ dano: 4 * (n - 1) }) },
+    machado:  { nome: 'Machado', lugar: 'arma', bonus: n => ({ dano: 4 * (n - 1) + 9, lento: 0.25 }) },
+    escudo:   { nome: 'Escudo', lugar: 'escudo', bonus: n => ({ def: n }) },
+    armadura: { nome: 'Armadura', lugar: 'armadura', bonus: n => ({ hp: 12 * n, def: Math.floor(n / 2) }) },
+  };
+  const LUGARES = ['arma', 'escudo', 'armadura'];
+  const ESPADA_INICIAL = 'espada:1';
+  const CHANCE_DROP = { gosma: 0.08, morcego: 0.15, ogro: 0.35 };
+  function lerItem(id) {
+    const [tipo, n] = String(id).split(':'), material = MATERIAIS[n - 1];
+    if (!Object.hasOwn(ITENS, tipo) || !material) return null;
+    const item = ITENS[tipo], b = { dano: 0, def: 0, hp: 0, lento: 0, ...item.bonus(Number(n)) };
+    const efeito = [b.dano && `+${b.dano} de dano`, b.def && `+${b.def} de defesa`, b.hp && `+${b.hp} de vida`, b.lento && 'golpe mais lento'].filter(Boolean).join(', ');
+    return { id, tipo, n: Number(n), lugar: item.lugar, nome: `${item.nome} de ${material.nome}`, cor: material.cor, efeito: efeito || 'arma inicial', ...b };
+  }
+  const bonus = (p, campo) => LUGARES.reduce((soma, l) => soma + (lerItem(p[l])?.[campo] ?? 0), 0);
+  const recarga = p => HEROI.recargaAtaque + bonus(p, 'lento');
+  // Devolve o progresso com o item equipado (escudo e armadura podem ser retirados)
+  function equipar(p, id) {
+    const item = lerItem(id);
+    if (!item || !p.itens.includes(id)) return null;
+    return { ...p, [item.lugar]: p[item.lugar] === id && item.lugar !== 'arma' ? '' : id };
+  }
+  // Entra na mochila; repetido vira SP; lugar vazio já equipa
+  function ganharItem(s, id, eventos) {
+    const h = s.heroi, item = lerItem(id);
+    if (h.itens.includes(id)) {
+      h.sp += 15 * item.n;
+      eventos.push({ tipo: 'quest', texto: `${item.nome} repetido: virou ${15 * item.n} SP.` });
+      return;
+    }
+    h.itens = [...h.itens, id];
+    const vazio = !h[item.lugar];
+    if (vazio) { h[item.lugar] = id; h.hp += item.hp; }
+    eventos.push({ tipo: 'quest', texto: `Você ganhou: ${item.nome}${vazio ? ' (já equipado)' : '. Veja na mochila'}!` });
+  }
+  // Material melhora a cada 2 fases; chefe dá um acima
+  function sortearItem(fase, chefe, rand = Math.random) {
+    const max = Math.min(MATERIAIS.length, 1 + Math.floor((fase - 1) / 2));
+    const n = chefe ? Math.min(MATERIAIS.length, max + 1) : rand() < 0.4 ? max : Math.max(1, max - 1);
+    const tipos = Object.keys(ITENS);
+    return `${tipos[Math.floor(rand() * tipos.length)]}:${n}`;
+  }
+  const PROGRESSO = { sp: 0, golpes: 0, pancadas: 0, ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])),
+    itens: [ESPADA_INICIAL], arma: ESPADA_INICIAL, escudo: '', armadura: '' };   // itens: nunca alterar a lista no lugar
 
   // Skill por uso: cada nível pede mais prática que o anterior (nível 2 = 30 usos, 3 = 90, 4 = 180, 5 = 300…)
   const nivelSkill = usos => 1 + Math.floor((Math.sqrt(1 + (8 * usos) / 30) - 1) / 2);
   const custo = nivel => 80 + 40 * nivel;
   const teto = fase => Math.min(NIVEL_MAX, fase);   // fase = a próxima a jogar
-  const maximos = p => ({ hp: HEROI.hp + 12 * p.vida, mp: HEROI.mp + 8 * p.mana, esp: HEROI.esp });
+  const maximos = p => ({ hp: HEROI.hp + 12 * p.vida + bonus(p, 'hp'), mp: HEROI.mp + 8 * p.mana, esp: HEROI.esp });
   // Devolve o progresso novo, ou null se não puder comprar
   function melhorar(p, atributo, fase) {
     if (!Object.hasOwn(ATRIBUTOS, atributo) || p[atributo] >= teto(fase) || p.sp < custo(p[atributo])) return null;
     return { ...p, sp: p.sp - custo(p[atributo]), [atributo]: p[atributo] + 1 };
   }
   // Progresso salvo pode estar velho ou mexido
-  const validar = bruto => Object.fromEntries(Object.entries(PROGRESSO).map(([k, padrao]) =>
-    [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? NIVEL_MAX : 1e6, Math.floor(bruto[k]))) : padrao]));
+  function validar(bruto) {
+    const numeros = Object.entries(PROGRESSO).filter(([, v]) => typeof v === 'number').map(([k, padrao]) =>
+      [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? NIVEL_MAX : 1e6, Math.floor(bruto[k]))) : padrao]);
+    const itens = [...new Set([ESPADA_INICIAL, ...(Array.isArray(bruto?.itens) ? bruto.itens.filter(lerItem) : [])])];
+    const usado = lugar => (itens.includes(bruto?.[lugar]) && lerItem(bruto[lugar]).lugar === lugar ? bruto[lugar] : PROGRESSO[lugar]);
+    return { ...Object.fromEntries(numeros), itens, ...Object.fromEntries(LUGARES.map(l => [l, usado(l)])) };
+  }
 
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   const angulo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -154,7 +211,7 @@ globalThis.RegrasArena = (() => {
     const total = andares.reduce((n, a) => n + a.monstros.length, 0);
     const quest = ehQuest(fase) ? criarQuest(andares, sortear, criar) : null;
 
-    return { fase, andares, andar: 0, heroi, t: 0, fim: null, abates: 0, meta: Math.ceil(total * FATIA_PARA_CHEFE), chefe: null, criar, quest,
+    return { fase, andares, andar: 0, heroi, t: 0, fim: null, abates: 0, drops: [], meta: Math.ceil(total * FATIA_PARA_CHEFE), chefe: null, criar, quest,
       get mapa() { return this.andares[this.andar].mapa; },
       get monstros() { return this.andares[this.andar].monstros; },
       set monstros(lista) { this.andares[this.andar].monstros = lista; } };
@@ -309,7 +366,7 @@ globalThis.RegrasArena = (() => {
 
   function levarGolpe(s, bruto, eventos) {
     const h = s.heroi, antes = nivelSkill(h.pancadas);
-    const def = HEROI.def + h.defesa + (antes - 1) * 0.75;
+    const def = HEROI.def + h.defesa + bonus(h, 'def') + (antes - 1) * 0.75;
     const dano = Math.max(3, Math.round((bruto - def) * (s.t < h.escudoAte ? 0.5 : 1)));
     h.hp = Math.max(0, h.hp - dano);
     h.esp = Math.min(HEROI.esp, h.esp + 12);
@@ -348,6 +405,11 @@ globalThis.RegrasArena = (() => {
     }
     usarEscada(s, eventos);
     usarQuest(s, eventos);
+    s.drops = s.drops.filter(d => {   // passar por cima recolhe
+      if (d.andar !== s.andar || dist(d, h) > 0.7) return true;
+      ganharItem(s, d.id, eventos);
+      return false;
+    });
 
     for (const m of s.monstros) {
       const tipo = MONSTROS[m.tipo], d = dist(m, h);
@@ -413,7 +475,7 @@ globalThis.RegrasArena = (() => {
 
   function ferir(s, monstros, mult, especial) {
     const h = s.heroi, antes = nivelSkill(h.golpes);
-    const base = (HEROI.dano + 2 * h.forca) * (1 + (antes - 1) * 0.05) * mult;
+    const base = (HEROI.dano + 2 * h.forca + bonus(h, 'dano')) * (1 + (antes - 1) * 0.05) * mult;
     const eventos = monstros.map(m => {
       const critico = Math.random() < HEROI.critico + 0.04 * h.critico;
       const valor = Math.round(base * (critico ? HEROI.forcaCritico : 1));
@@ -421,7 +483,7 @@ globalThis.RegrasArena = (() => {
       m.feridoAte = s.t + 0.18;
       return { tipo: 'acertou', x: m.x, y: m.y, valor, critico, especial };
     });
-    h.ataque = HEROI.recargaAtaque;
+    h.ataque = recarga(h);
     h.golpeAte = s.t + (especial ? HEROI.duracaoEspecial : HEROI.duracaoGolpe);
     h.golpeEspecial = especial;
     if (nivelSkill(++h.golpes) > antes) eventos.push({ tipo: 'skill', nome: 'Espada', nivel: antes + 1 });
@@ -431,8 +493,9 @@ globalThis.RegrasArena = (() => {
     for (const m of mortos) {
       h.sp += MONSTROS[m.tipo].sp;
       if (MONSTROS[m.tipo].guardiao) premiar(s, m, eventos);
-      if (MONSTROS[m.tipo].chefe) s.fim = 'vitoria';
+      if (MONSTROS[m.tipo].chefe) { s.fim = 'vitoria'; ganharItem(s, sortearItem(s.fase, true), eventos); }   // o do chefe vai direto para a mochila
       else s.abates++;
+      if (Math.random() < (CHANCE_DROP[m.tipo] ?? 0)) s.drops.push({ id: sortearItem(s.fase), andar: s.andar, x: m.x, y: m.y });
     }
     if (!s.monstros.some(m => m.id === h.alvo)) h.alvo = null;
     if (!s.fim && !s.chefe && !s.quest && s.abates >= s.meta) eventos.push(chamarChefe(s));
@@ -473,5 +536,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
+  return { ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();

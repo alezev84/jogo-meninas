@@ -20,6 +20,52 @@
   }
   const novoPersonagem = () => ({ recorde: save.recorde, ajuda: save.ajuda, fase: 1, progresso: { ...R.PROGRESSO } });
 
+  /* ---------- mochila: aberta no acampamento ou no meio da fase (o jogo pausa) ---------- */
+  const SVG = 'http://www.w3.org/2000/svg';
+  function icone(item) {
+    const svg = document.createElementNS(SVG, 'svg'), caminho = document.createElementNS(SVG, 'path');
+    svg.setAttribute('viewBox', '0 0 512 512');
+    svg.setAttribute('aria-hidden', 'true');
+    caminho.setAttribute('d', IconesArena[item.tipo]);
+    caminho.setAttribute('fill', item.cor);
+    svg.append(caminho);
+    return svg;
+  }
+  function listarItens() {
+    const p = s ? s.heroi : save.progresso;
+    const ordem = Object.keys(R.ITENS);
+    const itens = p.itens.map(R.lerItem).sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo) || b.n - a.n);
+    $('arn-itens').replaceChildren(...itens.map(item => {
+      const usando = p[item.lugar] === item.id, fixo = usando && item.lugar === 'arma';
+      const botao = el('button', { type: 'button', disabled: fixo, textContent: fixo ? 'Em uso' : usando ? 'Tirar' : 'Usar' });
+      botao.dataset.item = item.id;
+      botao.setAttribute('aria-label', `${botao.textContent}: ${item.nome}`);
+      return el('li', { className: usando ? 'arn-usando' : '' }, icone(item),
+        el('div', {}, el('strong', { textContent: item.nome }), el('small', { textContent: item.efeito })), botao);
+    }));
+  }
+  function abrirMochila() {
+    teclas.clear();
+    analogico.x = analogico.y = 0;
+    listarItens();
+    $('arn-mochila').showModal();
+  }
+  function trocarItem(id) {
+    const p = s ? s.heroi : save.progresso, novo = R.equipar(p, id);
+    if (!novo) return;
+    if (s) {
+      Object.assign(p, { arma: novo.arma, escudo: novo.escudo, armadura: novo.armadura });
+      p.hp = Math.min(p.hp, R.maximos(p).hp);
+      placar();
+    } else {
+      save.progresso = novo;
+      salvar();
+    }
+    listarItens();
+    const botao = $('arn-itens').querySelector(`[data-item="${id}"]`);
+    (botao.disabled ? $('arn-mochila').querySelector('form button') : botao).focus();
+  }
+
   function mostrar(qual) {
     for (const nome of ['inicio', 'jogo', 'melhorias']) $(`arn-${nome}`).classList.toggle('hidden', nome !== qual);
   }
@@ -282,22 +328,48 @@
     ctx.fillText(texto, x, y);
   }
 
-  function lamina(x, y, giro, cor) {   // espada apontando para "giro", com o cabo perto do corpo
+  const caminhos = {};   // Path2D de cada ícone, criado uma vez
+  function itemNoChao(item, x, y) {
+    ctx.save();
+    ctx.translate(x - 0.38, y - 0.38);
+    ctx.scale(0.76 / 512, 0.76 / 512);
+    const forma = (caminhos[item.tipo] ??= new Path2D(IconesArena[item.tipo]));
+    ctx.strokeStyle = '#241d31'; ctx.lineWidth = 40; ctx.stroke(forma);
+    ctx.fillStyle = item.cor; ctx.fill(forma);
+    ctx.restore();
+  }
+
+  function lamina(x, y, giro, cor) {   // arma apontando para "giro", com o cabo perto do corpo
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(giro);
-    quadrado(0.2, -0.04, 0.16, 0.08, '#6b4526');
-    quadrado(0.34, -0.14, 0.07, 0.28, '#f2c72e');
-    ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(0.4, -0.08); ctx.lineTo(0.9, -0.06); ctx.lineTo(1.02, 0); ctx.lineTo(0.9, 0.06); ctx.lineTo(0.4, 0.08); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = cor;
+    if (s.heroi.arma.startsWith('machado')) {
+      quadrado(0.18, -0.045, 0.78, 0.09, '#6b4526');
+      ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(0.68, -0.04); ctx.quadraticCurveTo(0.62, -0.38, 0.92, -0.34); ctx.quadraticCurveTo(1.14, -0.1, 0.94, 0.05); ctx.closePath(); ctx.fill();
+    } else {
+      quadrado(0.2, -0.04, 0.16, 0.08, '#6b4526');
+      quadrado(0.34, -0.14, 0.07, 0.28, '#f2c72e');
+      ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(0.4, -0.08); ctx.lineTo(0.9, -0.06); ctx.lineTo(1.02, 0); ctx.lineTo(0.9, 0.06); ctx.lineTo(0.4, 0.08); ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
+  }
+
+  function escudo(hr) {
+    const item = R.lerItem(hr.escudo);
+    if (!item) return;
+    const x = hr.x + 0.32, y = hr.y + 0.12;
+    ctx.beginPath(); ctx.moveTo(x - 0.18, y - 0.18); ctx.lineTo(x + 0.18, y - 0.18); ctx.quadraticCurveTo(x + 0.18, y + 0.14, x, y + 0.26); ctx.quadraticCurveTo(x - 0.18, y + 0.14, x - 0.18, y - 0.18); ctx.closePath();
+    ctx.fillStyle = item.cor; ctx.fill();
+    ctx.strokeStyle = '#241d31'; ctx.lineWidth = 0.05; ctx.stroke();
   }
 
   function espada(hr) {
     const golpeando = hr.golpeAte > s.t;
     const dura = hr.golpeEspecial ? R.HEROI.duracaoEspecial : R.HEROI.duracaoGolpe;
     const p = golpeando ? (reduzMovimento.matches ? 1 : 1 - (hr.golpeAte - s.t) / dura) : 0;
-    const y = hr.y - 0.05;
-    if (!golpeando) return lamina(hr.x, y, hr.ang - 0.75, '#dfe6f0');
+    const y = hr.y - 0.05, cor = R.lerItem(hr.arma).cor;
+    if (!golpeando) return lamina(hr.x, y, hr.ang - 0.75, cor);
     if (hr.golpeEspecial) {   // berserker: gira em volta do corpo, deixando fogo
       const giro = hr.ang + p * Math.PI * 2;
       for (let k = 0; k < 14; k++) {
@@ -307,14 +379,14 @@
       }
       ctx.globalAlpha = 1;
       anel(hr.x, y, R.HEROI.areaEspecial * (0.4 + 0.5 * p), '#ff9f2e88', 0.12);
-      return lamina(hr.x, y, giro, '#ffb347');
+      return lamina(hr.x, y, giro, cor);
     }
     const giro = hr.ang - 1.5 + 2.4 * p;   // golpe simples: desce num arco, com um sopro de vento
     ctx.lineCap = 'round';
     anel(hr.x, y, 0.95, '#ffffffaa', 0.16, hr.ang - 1.5, giro);
     anel(hr.x, y, 0.72, '#ffffff55', 0.08, hr.ang - 1.2, giro);
     ctx.lineCap = 'butt';
-    lamina(hr.x, y, giro, '#ffffff');
+    lamina(hr.x, y, giro, cor);
   }
 
   function monstro(mo, hr) {
@@ -351,6 +423,10 @@
     comTema(andar.tema, () => visiveis.forEach(([i, j]) => esdTile(ctx, m.g[j][i], i, j, (i + j) % 2, m.teto[j * m.w + i] > 0 || Boolean(TEMAS[andar.tema].interno))));
     andar.escadas.forEach(e => escada(e, s.andares[e.para].nome));
     quest();
+    s.drops.filter(d => d.andar === s.andar).forEach(d => {
+      brilho(d.x, d.y);
+      itemNoChao(R.lerItem(d.id), d.x, d.y);
+    });
     andar.monstros.forEach(mo => monstro(mo, hr));
     andar.monstros.filter(mo => R.MONSTROS[mo.tipo].guardiao).forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, R.MONSTROS[mo.tipo].nome));
 
@@ -359,6 +435,7 @@
     if (atras) espada(hr);
     PERSO.desenhar(ctx, sprite, { x: hr.x, y: hr.y, tam: 1, aro: PERSO.hex(4), ang: hr.ang, g: hr });
     if (!atras) espada(hr);
+    escudo(hr);
 
     // arbustos por cima e telhados das casas em que você não está
     const meuTeto = E.tetoEm(m, hr.x, hr.y);
@@ -373,7 +450,7 @@
     const piscando = vida < 0.3 && !reduzMovimento.matches && Math.floor(s.t * 4) % 2;
     barra(hr.x, hr.y + 0.46, 1.1, 0.14, vida, piscando ? '#fff' : vida < 0.3 ? '#ff2d2d' : '#4ccf5f');
     barra(hr.x, hr.y + 0.62, 1.1, 0.1, hr.mp / max.mp, '#4aa8ff');
-    if (hr.ataque > 0) barra(hr.x, hr.y + 0.74, 1.1, 0.07, 1 - hr.ataque / R.HEROI.recargaAtaque, '#fff');
+    if (hr.ataque > 0) barra(hr.x, hr.y + 0.74, 1.1, 0.07, 1 - hr.ataque / R.recarga(hr), '#fff');
 
     // seta para o próximo objetivo
     const alvo = save.ajuda ? R.objetivo(s) : null;
@@ -437,6 +514,11 @@
     salvar();
     mostrarSeta();
   }));
+  document.querySelectorAll('.arn-mochila-abrir').forEach(b => b.addEventListener('click', abrirMochila));
+  $('arn-itens').addEventListener('click', e => {   // delegação
+    const id = e.target.closest('button')?.dataset.item;
+    if (id) trocarItem(id);
+  });
   $('arn-pergaminho').addEventListener('close', () => { if (s) tela.focus({ preventScroll: true }); });
   $('arn-comecar').addEventListener('click', () => (save.fase > 1 ? telaMelhorias() : comecar()));
   $('arn-ir').addEventListener('click', comecar);
@@ -459,6 +541,7 @@
 
   function parar() {
     $('arn-pergaminho').close();
+    $('arn-mochila').close();
     cancelAnimationFrame(raf);
     s = null;
     teclas.clear();
@@ -472,6 +555,7 @@
       'A cada 3 fases há uma missão contada em pergaminhos. Passe por cima para ler e para pegar os itens.',
       'Procure as escadas: há monstros na floresta, na caverna e, a partir da fase 3, na torre. Os barulhos na borda da tela mostram onde há bichos. Se quiser, ligue a seta de ajuda.',
       'Entre as fases, gaste SP no acampamento para ficar mais forte.',
+      'Monstros às vezes deixam armas, escudos e armaduras: passe por cima para pegar e troque na Mochila. O que foi pego só fica salvo se você vencer a fase.',
       'Para atacar, toque no monstro ou no botão Atacar (Espaço ou J). O golpe se repete sozinho até ele cair. O botão troca de alvo; tocar no alvo de novo para de atacar.',
       'Celular: o analógico anda. Computador: W A S D ou setas andam, K especial, L cura.',
       'O círculo vermelho avisa que o monstro vai bater: saia de perto.',
