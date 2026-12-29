@@ -6,7 +6,7 @@
   const tela = $('arn-tela');
   const ctx = tela.getContext('2d');
   const teclas = new Set(), analogico = { x: 0, y: 0 };
-  let s = null, save = null, sprite = null, efeitos = [], raf = 0, ultimo = 0, camera = null, apagarArmado = false, rugido = null, proximoRugido = 0;
+  let s = null, save = null, sprite = null, efeitos = [], raf = 0, ultimo = 0, camera = null, apagarArmado = false, naAventura = false, vendaArmada = '', modoLoja = 'comprar', rugido = null, proximoRugido = 0;
 
   /* ---------- personagem salvo (por perfil) ---------- */
   const limparNome = v => (typeof v === 'string' && v.replace(/\s+/g, ' ').trim().slice(0, 24)) || NOME_PADRAO;
@@ -82,9 +82,9 @@
 
   function telaInicio() {
     apagarArmado = false;
-    const p = save.progresso, tem = save.fase > 1 || p.xp > 0 || p.sp > 0;
-    escrever('arn-inicio-texto', tem ? `Seu cavaleiro está no nível ${R.nivelDe(p.xp)}. Na aventura: fase ${save.fase}.` : 'Crie seu cavaleiro! Comece pela aventura ou pela Caverna dos portais.');
-    escrever('arn-comecar', `🗺️ Aventura: fase ${save.fase}`);
+    naAventura = false;
+    const p = save.progresso, tem = save.fase > 1 || p.xp > 0 || p.sp > 0 || p.ouro > 0;
+    escrever('arn-inicio-texto', tem ? `Seu cavaleiro está no nível ${R.nivelDe(p.xp)}. 💰 ${p.ouro} de ouro.` : 'Crie seu cavaleiro! Comece pela vila.');
     escrever('arn-novo', '🗑️ Novo personagem');
     $('arn-novo').classList.toggle('hidden', !tem);
     mostrarSeta();
@@ -130,8 +130,55 @@
     $('arn-npc').showModal();
   }
 
+  /* ---------- loja do mercador (o jogo pausa enquanto ela está aberta) ---------- */
+  function linhaDaLoja(desenho, nome, detalhe, texto, dados, desligado) {
+    const botao = el('button', { type: 'button', textContent: texto, disabled: desligado });
+    Object.assign(botao.dataset, dados);
+    botao.setAttribute('aria-label', `${texto}: ${nome}`);
+    return el('li', {}, desenho, el('div', {}, el('strong', { textContent: nome }), el('small', { textContent: detalhe })), botao);
+  }
+  function listarLoja() {
+    const p = s.heroi;
+    escrever('arn-loja-titulo', modoLoja === 'comprar' ? '🧪 Comprar poções' : '💰 Vender itens');
+    escrever('arn-loja-ouro', `Você tem ${p.ouro} de ouro.`);
+    const linhas = modoLoja === 'comprar'
+      ? Object.entries(R.POCOES).map(([tipo, po]) => linhaDaLoja(el('span', { textContent: po.icone, ariaHidden: 'true' }), po.nome,
+        `${po.efeito} · você tem ${p[po.campo]} de ${R.MAX_POCOES}`, `${po.preco} ouro`, { pocao: tipo }, !R.comprar(p, tipo)))
+      : [...new Set(p.itens)].filter(id => R.sobrando(p, id) > 0).map(id => {
+        const item = R.lerItem(id);
+        return linhaDaLoja(icone(item), item.nome, `${item.efeito} · pode vender ${R.sobrando(p, id)}`,
+          vendaArmada === id ? 'Vender mesmo?' : `+${R.precoDeVenda(id)} ouro`, { venda: id }, false);
+      });
+    $('arn-loja-itens').replaceChildren(...linhas);
+    $('arn-loja-vazio').classList.toggle('hidden', linhas.length > 0);
+  }
+  function abrirLoja(modo) {
+    modoLoja = modo;
+    vendaArmada = '';
+    listarLoja();
+    $('arn-loja').showModal();
+  }
+  function negociar({ pocao, venda }) {
+    // o último exemplar de um item pede um segundo toque
+    if (venda && vendaArmada !== venda && !s.heroi.itens.includes(venda, s.heroi.itens.indexOf(venda) + 1)) vendaArmada = venda;
+    else {
+      const novo = pocao ? R.comprar(s.heroi, pocao) : R.vender(s.heroi, venda);
+      if (!novo) return;
+      const { ouro, pocaoVida, pocaoMana, itens } = novo;
+      Object.assign(s.heroi, { ouro, pocaoVida, pocaoMana, itens });
+      vendaArmada = '';
+      guardar();
+      placar();
+    }
+    listarLoja();
+    const botao = $('arn-loja-itens').querySelector(pocao ? `[data-pocao="${pocao}"]` : `[data-venda="${venda}"]`);
+    (botao && !botao.disabled ? botao : $('arn-loja').querySelector('form button')).focus();
+  }
+
   function telaMelhorias() {
+    if (s) naAventura = s.modo === 'fase';   // só quem veio da Aventura segue direto para ela
     parar();
+    $('arn-ir').classList.toggle('hidden', !naAventura);
     const p = save.progresso, limite = R.teto(R.nivelDe(p.xp));
     escrever('arn-sp', `Você tem ${p.sp} SP. Teto de cada melhoria agora: nível ${limite}.`);
     $('arn-lista').replaceChildren(...Object.entries(R.ATRIBUTOS).map(([id, a]) => {
@@ -141,7 +188,7 @@
       botao.setAttribute('aria-label', cheio ? `${a.nome} no máximo` : `Melhorar ${a.nome} por ${R.custo(p[id])} SP`);
       return el('li', {}, el('div', {}, el('strong', { textContent: `${a.icone} ${a.nome} · Nv.${p[id]}` }), el('small', { textContent: id === 'esquiva' ? `${a.efeito} (hoje: ${(100 * R.chanceEsquiva(p)).toFixed(1).replace('.', ',')}%)` : a.efeito })), botao);
     }));
-    escrever('arn-ir', `🗺️ Aventura: fase ${save.fase}`);
+    escrever('arn-ir', `🗺️ Continuar a Aventura: fase ${save.fase}`);
     mostrar('melhorias');
   }
 
@@ -159,7 +206,11 @@
       : s.chefe ? (s.modo === 'circuito' ? `Bichos: ${s.monstros.length}` : '👑 Derrote o chefe')
       : q ? `🕯️ ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
       : `Chefe: ${s.abates}/${s.meta}`;
-    escrever('arn-resto', `${meta} · SP ${h.sp}`);
+    escrever('arn-resto', `${meta} · SP ${h.sp} · 💰 ${h.ouro}`);
+    for (const [tipo, po] of Object.entries(R.POCOES)) {
+      escrever(`arn-po-${tipo}`, `${po.icone} ${tipo === 'vida' ? 'Vida' : 'Mana'} ×${h[po.campo]}`);
+      $(`arn-po-${tipo}`).disabled = Boolean(s.fim) || h[po.campo] < 1;
+    }
     escrever('arn-skills', `Nível ${nivel} (XP ${h.xp - R.xpDoNivel(nivel)}/${R.xpDoNivel(nivel + 1) - R.xpDoNivel(nivel)}) · Luta ${R.nivelSkill(h.golpes)} · Defesa ${R.nivelSkill(h.pancadas)}`);
     for (const id of ['hp', 'mp', 'esp']) {
       $(`arn-${id}`).max = max[id];
@@ -224,6 +275,7 @@
     if (eventos.some(e => e.tipo === 'nivel' || e.tipo === 'quest')) guardar();
     for (const e of eventos) {
       if (e.tipo === 'longe') avisar('Chegue mais perto para usar o especial.');
+      else if (e.tipo === 'cheio') avisar(`Sua ${e.nome} já está cheia.`);
       else if (e.tipo === 'semMana') avisar('Mana insuficiente para curar.');
       else if (e.tipo === 'semAlvo') avisar('Nenhum monstro à vista.');
       else if (e.tipo === 'quest') avisar(e.texto);
@@ -234,16 +286,16 @@
       else if (e.tipo === 'nivel') avisar(`⭐ Você subiu para o nível ${e.nivel}! Vida e mana cheias.`);
       else if (e.tipo === 'skill') avisar(`${e.nome === 'Espada' ? 'Luta' : e.nome} subiu para ${e.nivel}!`);
       else {
-        const [texto, cor] = e.tipo === 'errou' ? ['Errou!', '#9fe8ff'] : e.tipo === 'curou' ? [`+${e.valor}`, '#5cf28a'] : e.tipo === 'apanhou' ? [`-${e.valor}`, '#ff8a8a']
+        const [texto, cor] = e.tipo === 'errou' ? ['Errou!', '#9fe8ff'] : e.tipo === 'curou' ? [`+${e.valor}`, '#5cf28a'] : e.tipo === 'ouro' ? [`+${e.valor} 💰`, '#ffdf4a'] : e.tipo === 'apanhou' ? [`-${e.valor}`, '#ff8a8a']
           : [`-${e.valor}${e.critico ? '!' : ''}`, e.critico ? '#ff9f43' : e.especial ? '#ffdf4a' : '#fff'];
-        efeitos.push({ x: e.x, y: e.y - 0.5, texto, cor, ate: s.t + 0.6 });
+        efeitos.push({ x: e.x, y: e.y - (e.tipo === 'ouro' ? 1.1 : 0.5), texto, cor, ate: s.t + 0.6 });
       }
     }
     if ((s.fim === 'vitoria' || s.fim === 'derrota') && $('arn-seguir').classList.contains('hidden')) encerrar(eventos.findLast(e => e.tipo === 'quest')?.texto);
     placar();
   }
 
-  const ACAO = { atacar: R.proximoAlvo, especial: R.especial, curar: R.curar };
+  const ACAO = { atacar: R.proximoAlvo, especial: R.especial, curar: R.curar, 'po-vida': s => R.beber(s, 'vida'), 'po-mana': s => R.beber(s, 'mana') };
   const agir = acao => { if (s && !s.fim && !pausado()) reagir(ACAO[acao](s)); };
   const pausado = () => document.hidden || Boolean(document.querySelector('dialog[open]'));
 
@@ -486,7 +538,7 @@
     });
     andar.monstros.forEach(mo => monstro(mo, hr));
     s.npcs.forEach((n, k) => {
-      PERSO.desenhar(ctx, PERSO.aleatorio(k * 7 + 3, k ? 7 : 2), { x: n.x, y: n.y, tam: 1, aro: k ? '#f0a030' : '#e8578b' });
+      PERSO.desenhar(ctx, PERSO.aleatorio(k * 7 + 3, [2, 7, 4][k]), { x: n.x, y: n.y, tam: 1, aro: ['#e8578b', '#f0a030', '#4aa8ff'][k] });
       esdEtiqueta(ctx, n.x, n.y - 1.2, R.NPCS[n.id].nome);
     });
     andar.monstros.filter(mo => R.MONSTROS[mo.tipo].guardiao).forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, R.MONSTROS[mo.tipo].nome));
@@ -537,7 +589,7 @@
 
   /* ---------- controles ---------- */
   const MOVER = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-  const ACOES = { Space: 'atacar', KeyJ: 'atacar', KeyK: 'especial', KeyL: 'curar' };
+  const ACOES = { Space: 'atacar', KeyJ: 'atacar', KeyK: 'especial', KeyL: 'curar', Digit1: 'po-vida', Digit2: 'po-mana' };
   document.addEventListener('keydown', e => {
     if (!s || jogoAberto !== 'arena' || pausado() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (MOVER.has(e.code)) { e.preventDefault(); teclas.add(e.code); }
@@ -549,7 +601,7 @@
   esdCriarAnalogico($('arn-analogico'), v => { analogico.x = v.x; analogico.y = v.y; });   // mesmo analógico do esconde-esconde
 
   // pointerdown responde com o outro dedo no analógico; click com detail 0 é o teclado
-  for (const acao of ['atacar', 'especial', 'curar']) {
+  for (const acao of Object.keys(ACAO)) {
     const botao = $(`arn-${acao}`);
     botao.addEventListener('pointerdown', () => agir(acao));
     botao.addEventListener('click', e => { if (e.detail === 0) agir(acao); });
@@ -574,12 +626,18 @@
     if (!botao) return;
     const opcao = R.NPCS[botao.dataset.npc].opcoes[botao.dataset.opcao];
     if (opcao.acao === 'treinar') { $('arn-npc').close(); telaMelhorias(); }
+    else if (opcao.acao === 'comprar' || opcao.acao === 'vender') { $('arn-npc').close(); abrirLoja(opcao.acao); }
     else if (opcao.acao === 'renomear') {
         $('arn-nome-form').classList.remove('hidden');
         $('arn-nome').value = save.vila;
         $('arn-nome').focus();
       } else escrever('arn-npc-fala', opcao.resposta);
   });
+  $('arn-loja-itens').addEventListener('click', e => {   // delegação
+    const botao = e.target.closest('button');
+    if (botao) negociar(botao.dataset);
+  });
+  $('arn-loja').addEventListener('close', () => { if (s) tela.focus({ preventScroll: true }); });
   $('arn-nome-form').addEventListener('submit', e => {
     e.preventDefault();
     save.vila = limparNome($('arn-nome').value);
@@ -605,7 +663,6 @@
     if (id) trocarItem(id);
   });
   $('arn-pergaminho').addEventListener('close', () => { if (s) tela.focus({ preventScroll: true }); });
-  $('arn-comecar').addEventListener('click', () => (save.fase > 1 ? telaMelhorias() : comecar()));
   $('arn-acampar-inicio').addEventListener('click', telaMelhorias);
   $('arn-ir').addEventListener('click', () => comecar());
   $('arn-novo').addEventListener('click', () => {
@@ -622,7 +679,7 @@
     salvar();
     telaMelhorias();
     const botao = $('arn-lista').querySelector(`[data-atributo="${id}"]`);
-    (botao.disabled ? $('arn-ir') : botao).focus({ preventScroll: true });
+    (botao.disabled ? $('arn-melhorias').querySelector('.arn-vila') : botao).focus({ preventScroll: true });
   });
 
   function parar() {
@@ -630,6 +687,7 @@
     $('arn-pergaminho').close();
     $('arn-mochila').close();
     $('arn-npc').close();
+    $('arn-loja').close();
     cancelAnimationFrame(raf);
     s = null;
     teclas.clear();
@@ -640,9 +698,10 @@
     nome: 'Arena (teste)', icone: '⚔️',
     ajuda: [
       'Vila: converse chegando perto das pessoas. Na vila não se luta e a vida se recupera. A leste há bichos que voltam depois de um tempo. Item no chão some em 10 minutos ou quando você sai do mapa.',
+      'Cada bicho vencido dá ouro. Com o mercador Tião você compra poções (teclas 1 e 2 para usar) e vende equipamento sobrando.',
       'Caverna dos portais: escolha fácil, médio ou difícil, atravesse as salas e vença o chefe. Dá para repetir quantas vezes quiser.',
       'Derrotar monstros dá XP. Subir de nível deixa você mais forte e libera armas melhores.',
-      'Aventura: derrote monstros até o chefe aparecer e vença o chefe para passar de fase.',
+      'Aventura (portal a oeste da vila): derrote monstros até o chefe aparecer e vença o chefe para passar de fase.',
       'A cada 3 fases há uma missão contada em pergaminhos. Passe por cima para ler e para pegar os itens.',
       'Procure as escadas: há monstros na floresta, na caverna e, a partir da fase 3, na torre. Os barulhos na borda da tela mostram onde há bichos. Se quiser, ligue a seta de ajuda.',
       'Entre as fases, gaste SP no acampamento para ficar mais forte.',

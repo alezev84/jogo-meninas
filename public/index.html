@@ -466,7 +466,6 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
       <p id="arn-inicio-texto" role="status"></p>
       <button type="button" id="arn-vila-inicio" class="arn-vila">🛖 Vila do Carvalho</button>
       <button type="button" class="arn-caverna">🌀 Caverna dos portais</button>
-      <button type="button" id="arn-comecar">🗺️ Aventura</button>
       <button type="button" id="arn-acampar-inicio">🏕️ Acampamento e mochila</button>
       <button type="button" id="arn-novo" class="hidden"></button>
       <button type="button" class="arn-seta"></button>
@@ -495,6 +494,8 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
           <button type="button" id="arn-atacar">⚔️ Atacar</button>
           <button type="button" id="arn-especial">💥 Especial</button>
           <button type="button" id="arn-curar">💚 Curar</button>
+          <button type="button" id="arn-po-vida">🧪 Vida ×0</button>
+          <button type="button" id="arn-po-mana">🔷 Mana ×0</button>
         </div>
       </div>
       <p id="arn-resultado" role="status"></p>
@@ -616,6 +617,14 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
 
+<dialog id="arn-loja" class="ajuda" aria-labelledby="arn-loja-titulo">
+  <h2 id="arn-loja-titulo"></h2>
+  <p id="arn-loja-ouro" role="status"></p>
+  <ul id="arn-loja-itens" class="arn-lista"></ul>
+  <p id="arn-loja-vazio" class="hidden">Nada para vender ainda. Itens que sobram na mochila aparecem aqui.</p>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
+
 <dialog id="arn-npc" class="ajuda" aria-labelledby="arn-npc-nome">
   <h2 id="arn-npc-nome"></h2>
   <p id="arn-npc-fala" role="status"></p>
@@ -673,9 +682,12 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 .arn-lista button:disabled{opacity:.5;cursor:default}
 .arn-lista svg{flex:none;width:2.5rem;height:2.5rem;padding:var(--e1);box-sizing:content-box;background:#2a2438;border-radius:var(--raio)}
 .arn-lista li div{flex:1}
+.arn-lista li>span{flex:none;width:2.5rem;font-size:1.5rem;text-align:center}
+#arn-loja li{display:grid;grid-template-columns:auto 1fr}
+#arn-loja li button{grid-column:1/-1}
 .arn-usando{outline:2px solid currentColor}
-#arn-mochila .arn-lista{max-height:50vh;overflow-y:auto;padding:2px;margin-bottom:var(--e2)}
-#arn-mochila .arn-lista button{min-width:5rem;min-height:2.75rem}
+#arn-mochila .arn-lista,#arn-loja .arn-lista{max-height:50vh;overflow-y:auto;padding:2px;margin-bottom:var(--e2)}
+#arn-mochila .arn-lista button,#arn-loja button{min-width:5rem;min-height:2.75rem}
 #arn-npc-opcoes,#arn-nome-form{margin:var(--e2) 0}
 #arn-npc button,#arn-npc input{min-height:2.75rem}
 #arn-nome{font:inherit;padding:0 var(--e2);width:100%;box-sizing:border-box}

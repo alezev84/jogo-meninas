@@ -25,16 +25,16 @@ globalThis.RegrasArena = (() => {
 
   // Monstro novo: uma entrada aqui e, se quiser outro visual, um desenho em arena.js
   const MONSTROS = {
-    gosma:   { nome: 'Gosma',   desenho: 'gosma',   hp: 50,  dano: 7,  vel: 2.0, faro: 5.5, alcance: 1.05, recarga: 1.8, aviso: 0.5, sp: 10, tam: 0.85 },
-    morcego: { nome: 'Morcego', desenho: 'morcego', hp: 100, dano: 12, vel: 2.4, faro: 7,   alcance: 1.15, recarga: 1.7, aviso: 0.6, sp: 20, tam: 1.0 },
-    ogro:    { nome: 'Ogro',    desenho: 'ogro',    hp: 190, dano: 22, vel: 1.7, faro: 7.5, alcance: 1.35, recarga: 2.2, aviso: 0.9, sp: 45, tam: 1.35 },
-    reiGosma:  { nome: 'Rei Gosma', desenho: 'gosma',   chefe: true, hp: 420, dano: 20, vel: 1.6, faro: 9, alcance: 1.8, recarga: 2.4, aviso: 1.0, sp: 100, tam: 1.9 },
-    morcegao:  { nome: 'Morcegão',  desenho: 'morcego', chefe: true, hp: 380, dano: 18, vel: 2.5, faro: 9, alcance: 1.7, recarga: 1.9, aviso: 0.8, sp: 120, tam: 1.8 },
-    chefeOgro: { nome: 'Chefe Ogro', desenho: 'ogro',   chefe: true, hp: 560, dano: 32, vel: 1.5, faro: 9, alcance: 2.0, recarga: 2.8, aviso: 1.2, sp: 150, tam: 2.0 },
+    gosma:   { nome: 'Gosma',   desenho: 'gosma',   hp: 50,  dano: 7,  vel: 2.0, faro: 5.5, alcance: 1.05, recarga: 1.8, aviso: 0.5, sp: 10, ouro: 3, tam: 0.85 },
+    morcego: { nome: 'Morcego', desenho: 'morcego', hp: 100, dano: 12, vel: 2.4, faro: 7,   alcance: 1.15, recarga: 1.7, aviso: 0.6, sp: 20, ouro: 5, tam: 1.0 },
+    ogro:    { nome: 'Ogro',    desenho: 'ogro',    hp: 190, dano: 22, vel: 1.7, faro: 7.5, alcance: 1.35, recarga: 2.2, aviso: 0.9, sp: 45, ouro: 12, tam: 1.35 },
+    reiGosma:  { nome: 'Rei Gosma', desenho: 'gosma',   chefe: true, hp: 420, dano: 20, vel: 1.6, faro: 9, alcance: 1.8, recarga: 2.4, aviso: 1.0, sp: 100, ouro: 40, tam: 1.9 },
+    morcegao:  { nome: 'Morcegão',  desenho: 'morcego', chefe: true, hp: 380, dano: 18, vel: 2.5, faro: 9, alcance: 1.7, recarga: 1.9, aviso: 0.8, sp: 120, ouro: 50, tam: 1.8 },
+    chefeOgro: { nome: 'Chefe Ogro', desenho: 'ogro',   chefe: true, hp: 560, dano: 32, vel: 1.5, faro: 9, alcance: 2.0, recarga: 2.8, aviso: 1.2, sp: 150, ouro: 70, tam: 2.0 },
     // guardiões da quest: "premio" é o castiçal (1 ou 2) ou a chave do baú
-    ogroVermelho:   { nome: 'Ogro Vermelho',  desenho: 'ogro',    guardiao: true, premio: 1,       hp: 260, dano: 22, vel: 1.6, faro: 7, alcance: 1.6, recarga: 2.4, aviso: 0.9, sp: 80, tam: 1.6 },
-    morcegoGigante: { nome: 'Morcego Gigante', desenho: 'morcego', guardiao: true, premio: 2,       hp: 230, dano: 18, vel: 2.4, faro: 7, alcance: 1.5, recarga: 1.9, aviso: 0.7, sp: 80, tam: 1.7 },
-    gosmaGigante:   { nome: 'Gosma Gigante',  desenho: 'gosma',   guardiao: true, premio: 'chave', hp: 250, dano: 18, vel: 1.6, faro: 6, alcance: 1.5, recarga: 2.2, aviso: 0.8, sp: 80, tam: 1.7 },
+    ogroVermelho:   { nome: 'Ogro Vermelho',  desenho: 'ogro',    guardiao: true, premio: 1,       hp: 260, dano: 22, vel: 1.6, faro: 7, alcance: 1.6, recarga: 2.4, aviso: 0.9, sp: 80, ouro: 25, tam: 1.6 },
+    morcegoGigante: { nome: 'Morcego Gigante', desenho: 'morcego', guardiao: true, premio: 2,       hp: 230, dano: 18, vel: 2.4, faro: 7, alcance: 1.5, recarga: 1.9, aviso: 0.7, sp: 80, ouro: 25, tam: 1.7 },
+    gosmaGigante:   { nome: 'Gosma Gigante',  desenho: 'gosma',   guardiao: true, premio: 'chave', hp: 250, dano: 18, vel: 1.6, faro: 6, alcance: 1.5, recarga: 2.2, aviso: 0.8, sp: 80, ouro: 25, tam: 1.7 },
   };
   const CHEFES = ['reiGosma', 'morcegao', 'chefeOgro'];
   const ehQuest = fase => fase % 3 === 0;
@@ -112,7 +112,28 @@ globalThis.RegrasArena = (() => {
     return `${tipos[Math.floor(rand() * tipos.length)]}:${Math.max(1, Math.min(MATERIAIS.length, n))}`;
   }
   const PROGRESSO = { sp: 0, xp: 0, golpes: 0, pancadas: 0, ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])),
-    itens: [ESPADA_INICIAL], arma: ESPADA_INICIAL, escudo: '', armadura: '' };   // itens: nunca alterar a lista no lugar
+    ouro: 0, pocaoVida: 0, pocaoMana: 0, itens: [ESPADA_INICIAL], arma: ESPADA_INICIAL, escudo: '', armadura: '' };   // itens: nunca alterar a lista no lugar
+
+  /* ---------- loja da vila: vende poções e compra itens ---------- */
+  const POCOES = {
+    vida: { nome: 'Poção de vida', icone: '🧪', campo: 'pocaoVida', preco: 30, valor: 60, efeito: 'recupera 60 de vida' },
+    mana: { nome: 'Poção de mana', icone: '🔷', campo: 'pocaoMana', preco: 20, valor: 40, efeito: 'recupera 40 de mana' },
+  };
+  const MAX_POCOES = 20, VALOR_DO_MATERIAL = [10, 25, 50, 100, 200, 400];
+  const precoDeVenda = id => { const i = lerItem(id); return Math.round(VALOR_DO_MATERIAL[i.n - 1] * (1 + 0.1 * (ITENS[i.tipo].nivelExtra ?? 0))); };
+  // Quantas cópias podem ser vendidas: a que está em uso e a espada inicial sempre ficam
+  const sobrando = (p, id) => p.itens.filter(i => i === id).length - (p[lerItem(id).lugar] === id || id === ESPADA_INICIAL ? 1 : 0);
+  // Devolvem o progresso novo, ou null se não der
+  function comprar(p, tipo) {
+    const po = Object.hasOwn(POCOES, tipo) ? POCOES[tipo] : null;
+    if (!po || p.ouro < po.preco || p[po.campo] >= MAX_POCOES) return null;
+    return { ...p, ouro: p.ouro - po.preco, [po.campo]: p[po.campo] + 1 };
+  }
+  function vender(p, id) {
+    const k = p.itens.indexOf(id);
+    if (k < 0 || sobrando(p, id) < 1) return null;
+    return { ...p, ouro: p.ouro + precoDeVenda(id), itens: p.itens.toSpliced(k, 1) };
+  }
 
   // Skill por uso: cada nível pede mais prática que o anterior (nível 2 = 30 usos, 3 = 90, 4 = 180, 5 = 300…)
   const nivelSkill = usos => 1 + Math.floor((Math.sqrt(1 + (8 * usos) / 30) - 1) / 2);
@@ -130,7 +151,7 @@ globalThis.RegrasArena = (() => {
   // Progresso salvo pode estar velho ou mexido
   function validar(bruto) {
     const numeros = Object.entries(PROGRESSO).filter(([, v]) => typeof v === 'number').map(([k, padrao]) =>
-      [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? NIVEL_MAX : 1e6, Math.floor(bruto[k]))) : padrao]);
+      [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? NIVEL_MAX : k.startsWith('pocao') ? MAX_POCOES : 1e6, Math.floor(bruto[k]))) : padrao]);
     const antigo = bruto != null && !('xp' in bruto);   // salvo antes do nível e do bronze
     const novoId = id => (antigo && typeof id === 'string' ? id.replace(/:(\d)$/, (_, n) => `:${Number(n) + 1}`) : id);
     const itens = (Array.isArray(bruto?.itens) ? bruto.itens.map(novoId).filter(lerItem) : []).slice(0, 300);
@@ -247,7 +268,7 @@ globalThis.RegrasArena = (() => {
   }
   function criarHeroi(progresso, p) {
     const heroi = { ...PROGRESSO, ...progresso, x: p.x, y: p.y, ang: Math.PI / 2,
-      hp: 0, mp: 0, esp: 0, ataque: 0, cura: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false, alvo: null, naEscada: false };
+      hp: 0, mp: 0, esp: 0, ataque: 0, cura: 0, pocao: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false, alvo: null, naEscada: false };
     const max = maximos(heroi);
     heroi.hp = max.hp;
     heroi.mp = max.mp;
@@ -277,12 +298,16 @@ globalThis.RegrasArena = (() => {
   const DIVISA = 30, PRAZO_ITEM = 600, RENASCE_EM = 20, FORCA_DO_CAMPO = 0.85;
   const NPCS = {
     admin: { nome: 'Dona Amora', cargo: 'Administradora', fala: 'Bem-vindo à Vila do Carvalho! Sobre o que quer saber?', opcoes: [
-      { rotulo: '⚔️ Onde caçar?', resposta: 'Siga a estrada para o leste e passe pela cerca de árvores. Logo depois vivem as gosmas; mais ao fundo, os morcegos. Eles voltam depois de um tempo.' },
-      { rotulo: '🌀 Onde há desafios?', resposta: 'Ao norte fica o portal da Caverna, com três dificuldades e um chefe em cada uma.' },
+      { rotulo: '⚔️ Onde caçar?', resposta: 'Siga a estrada para o leste e passe pela cerca de árvores. Logo depois vivem as gosmas; mais ao fundo, os morcegos. Eles voltam depois de um tempo e deixam ouro.' },
+      { rotulo: '🌀 Onde há desafios?', resposta: 'Ao norte fica o portal da Caverna, com três dificuldades e um chefe em cada uma. No fim da estrada, a oeste, o portal da Aventura.' },
       { rotulo: '🏋️ Onde treinar?', resposta: 'O Mestre Bento fica no sudoeste, junto aos barris de treino.' },
       { rotulo: '🏠 Posso ter uma casa?', resposta: 'Há duas casas abertas, uma a noroeste e outra ao sul. Entre e conheça! O aluguel ainda vai abrir.' },
-      { rotulo: '🪙 Onde fica a loja?', resposta: 'O mercador ainda está a caminho. Guarde os itens repetidos: ele vai querer comprar.' },
+      { rotulo: '🪙 Onde fica a loja?', resposta: 'Tião, o mercador, fica na estrada principal, a oeste daqui. Ele vende poções e compra os seus itens.' },
       { rotulo: '✏️ Mudar o nome da vila', acao: 'renomear' },
+    ] },
+    mercador: { nome: 'Tião', cargo: 'Mercador', fala: 'Poções fresquinhas! E pago bem por equipamento sobrando.', opcoes: [
+      { rotulo: '🧪 Comprar poções', acao: 'comprar' },
+      { rotulo: '💰 Vender itens', acao: 'vender' },
     ] },
     mestre: { nome: 'Mestre Bento', cargo: 'Treinador', fala: 'Quer ficar mais forte?', opcoes: [
       { rotulo: '🏋️ Treinar agora', acao: 'treinar' },
@@ -310,6 +335,7 @@ globalThis.RegrasArena = (() => {
     casa(1, 4, 4, 8, 6);
     casa(2, 20, 24, 8, 6, 0);
     for (const [i, j] of [[4, 24], [4, 27], [11, 24]]) g[j][i] = T.BARRIL;   // campo de treino
+    g[13][10] = g[13][12] = T.CAIXA;   // banca do mercador
     for (const [i, j] of [[20, 7], [22, 5], [25, 9], [3, 14], [26, 21], [13, 30], [2, 31], [27, 3]]) g[j][i] = T.ARVORE;
     for (const [i, j] of [[12, 16], [19, 16], [12, 21], [19, 21], [7, 11], [23, 13]]) g[j][i] = T.ARBUSTO;
     for (let k = 0; k < 90; k++) {   // mato e pedras no campo de caça
@@ -327,9 +353,9 @@ globalThis.RegrasArena = (() => {
     }));
     return estado({ modo: 'vila', criar, heroi, seguro: true,
       andares: [{ nome: 'Vila do Carvalho', tema: 'floresta', mapa, escadas: [], monstros }],
-      caminhos: [[5, 16, 36, 2], [15, 5, 2, 20], [7, 10, 2, 6], [23, 18, 2, 7], [8, 18, 2, 7]],   // x, y, largura, altura (só desenho)
-      portais: [{ onde: 'salao', nome: 'Caverna dos portais', cor: '#b77bff', x: 16, y: 4.5 }],
-      npcs: [{ id: 'admin', x: 19.5, y: 14.5 }, { id: 'mestre', x: 7.5, y: 26.5 }] });
+      caminhos: [[3, 16, 38, 2], [15, 5, 2, 20], [7, 10, 2, 6], [23, 18, 2, 7], [8, 18, 2, 7]],   // x, y, largura, altura (só desenho)
+      portais: [{ onde: 'salao', nome: 'Caverna dos portais', cor: '#b77bff', x: 16, y: 4.5 }, { onde: 'fase', nome: 'Aventura', cor: '#ffb03a', x: 2.8, y: 17 }],
+      npcs: [{ id: 'admin', x: 19.5, y: 14.5 }, { id: 'mestre', x: 7.5, y: 26.5 }, { id: 'mercador', x: 11.5, y: 14.5 }] });
   }
 
   // Coisas que só a vila tem: descanso, conversa e bichos que voltam
@@ -583,6 +609,7 @@ globalThis.RegrasArena = (() => {
     s.t += dt;
     h.ataque = Math.max(0, h.ataque - dt);
     h.cura = Math.max(0, h.cura - dt);
+    h.pocao = Math.max(0, h.pocao - dt);
     h.mp = Math.min(maximos(h).mp, h.mp + HEROI.mpPorSegundo * dt);
 
     const len = Math.hypot(entrada.x, entrada.y);
@@ -696,6 +723,9 @@ globalThis.RegrasArena = (() => {
     for (const m of mortos) {
       h.sp += MONSTROS[m.tipo].sp;
       h.xp += Math.round(MONSTROS[m.tipo].sp * (dif?.xp ?? 1));
+      const ouro = Math.max(1, Math.round(MONSTROS[m.tipo].ouro * (dif?.xp ?? 1) * (0.7 + Math.random() * 0.6)));
+      h.ouro += ouro;
+      eventos.push({ tipo: 'ouro', x: m.x, y: m.y, valor: ouro });
       if (MONSTROS[m.tipo].guardiao) premiar(s, m, eventos);
       if (MONSTROS[m.tipo].chefe) {   // o prêmio do chefe vai direto para a mochila
         s.fim = 'vitoria';
@@ -749,5 +779,16 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
+  function beber(s, tipo) {
+    const h = s.heroi, po = POCOES[tipo], atributo = tipo === 'vida' ? 'hp' : 'mp';
+    if (s.fim || h.pocao > 0 || h[po.campo] < 1) return [];
+    const max = maximos(h)[atributo], antes = h[atributo];
+    if (antes >= max) return [{ tipo: 'cheio', nome: tipo === 'vida' ? 'vida' : 'mana' }];   // não desperdiça
+    h[po.campo]--;
+    h[atributo] = Math.min(max, antes + po.valor);
+    h.pocao = 1;
+    return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h[atributo] - antes) }];
+  }
+
+  return { POCOES, MAX_POCOES, comprar, vender, sobrando, precoDeVenda, beber, NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();
