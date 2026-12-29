@@ -44,9 +44,14 @@ globalThis.RegrasArena = (() => {
     { nome: 'ferro', cor: '#c3ccd9' }, { nome: 'aço', cor: '#6fb4ff' }, { nome: 'ouro', cor: '#f2c72e' },
     { nome: 'rubi', cor: '#ff5d6c' }, { nome: 'dragão', cor: '#b77bff' },
   ];
+  // Arma leve bate rápido e fraco; pesada, devagar e forte. "forca" compensa o material, para nenhuma ficar para trás
+  const arma = (nome, tempo, forca) => ({ nome, lugar: 'arma', bonus: n => ({ dano: Math.round((HEROI.dano + 4 * (n - 1)) * tempo * forca) - HEROI.dano, lento: tempo - 1 }) });
   const ITENS = {
-    espada:   { nome: 'Espada', lugar: 'arma', bonus: n => ({ dano: 4 * (n - 1) }) },
-    machado:  { nome: 'Machado', lugar: 'arma', bonus: n => ({ dano: 4 * (n - 1) + 9, lento: 0.25 }) },
+    adaga:      arma('Adaga', 0.75, 1),
+    espada:     arma('Espada', 1, 1),
+    longa:      arma('Espada longa', 1.15, 1.02),
+    machadinha: arma('Machado', 1.2, 1.04),
+    machado:    arma('Machado duplo', 1.4, 1.06),
     escudo:   { nome: 'Escudo', lugar: 'escudo', bonus: n => ({ def: n }) },
     armadura: { nome: 'Armadura', lugar: 'armadura', bonus: n => ({ hp: 12 * n, def: Math.floor(n / 2) }) },
   };
@@ -57,8 +62,10 @@ globalThis.RegrasArena = (() => {
     const [tipo, n] = String(id).split(':'), material = MATERIAIS[n - 1];
     if (!Object.hasOwn(ITENS, tipo) || !material) return null;
     const item = ITENS[tipo], b = { dano: 0, def: 0, hp: 0, lento: 0, ...item.bonus(Number(n)) };
-    const efeito = [b.dano && `+${b.dano} de dano`, b.def && `+${b.def} de defesa`, b.hp && `+${b.hp} de vida`, b.lento && 'golpe mais lento'].filter(Boolean).join(', ');
-    return { id, tipo, n: Number(n), lugar: item.lugar, nome: `${item.nome} de ${material.nome}`, cor: material.cor, efeito: efeito || 'arma inicial', ...b };
+    const efeito = item.lugar === 'arma'
+      ? `${HEROI.dano + b.dano} de dano · 1 golpe a cada ${String(Math.round((HEROI.recargaAtaque + b.lento) * 100) / 100).replace('.', ',')} s`
+      : [b.def && `+${b.def} de defesa`, b.hp && `+${b.hp} de vida`].filter(Boolean).join(', ');
+    return { id, tipo, n: Number(n), lugar: item.lugar, nome: `${item.nome} de ${material.nome}`, cor: material.cor, efeito, ...b };
   }
   const bonus = (p, campo) => LUGARES.reduce((soma, l) => soma + (lerItem(p[l])?.[campo] ?? 0), 0);
   const recarga = p => HEROI.recargaAtaque + bonus(p, 'lento');
@@ -85,7 +92,8 @@ globalThis.RegrasArena = (() => {
   function sortearItem(fase, chefe, rand = Math.random) {
     const max = Math.min(MATERIAIS.length, 1 + Math.floor((fase - 1) / 2));
     const n = chefe ? Math.min(MATERIAIS.length, max + 1) : rand() < 0.4 ? max : Math.max(1, max - 1);
-    const tipos = Object.keys(ITENS);
+    const lugar = LUGARES[Math.floor(rand() * LUGARES.length)];   // primeiro o lugar, para armas não dominarem os drops
+    const tipos = Object.keys(ITENS).filter(k => ITENS[k].lugar === lugar);
     return `${tipos[Math.floor(rand() * tipos.length)]}:${n}`;
   }
   const PROGRESSO = { sp: 0, golpes: 0, pancadas: 0, ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])),

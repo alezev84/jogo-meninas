@@ -328,31 +328,31 @@
     ctx.fillText(texto, x, y);
   }
 
+  /* Ícones desenhados no jogo. "ponta" = para onde a arma aponta no desenho original; "tam" = tamanho na mão, em casas.
+     Para trocar por PNG no futuro, basta mudar desenharIcone. */
+  const NA_MAO = {
+    adaga: { ponta: Math.PI / 4, tam: 0.62 },
+    espada: { ponta: -Math.PI / 4, tam: 0.8 },
+    longa: { ponta: -Math.PI / 4, tam: 1 },
+    machadinha: { ponta: -Math.PI / 3, tam: 0.74 },
+    machado: { ponta: -Math.PI / 4, tam: 0.88 },
+  };
   const caminhos = {};   // Path2D de cada ícone, criado uma vez
-  function itemNoChao(item, x, y) {
-    ctx.save();
-    ctx.translate(x - 0.38, y - 0.38);
-    ctx.scale(0.76 / 512, 0.76 / 512);
+  function desenharIcone(item, x, y, tam, giro = 0) {
     const forma = (caminhos[item.tipo] ??= new Path2D(IconesArena[item.tipo]));
-    ctx.strokeStyle = '#241d31'; ctx.lineWidth = 40; ctx.stroke(forma);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(giro);
+    ctx.scale(tam / 512, tam / 512);
+    ctx.translate(-256, -256);
+    ctx.strokeStyle = '#241d31'; ctx.lineWidth = 40; ctx.lineJoin = 'round'; ctx.stroke(forma);
     ctx.fillStyle = item.cor; ctx.fill(forma);
     ctx.restore();
   }
 
-  function lamina(x, y, giro, cor) {   // arma apontando para "giro", com o cabo perto do corpo
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(giro);
-    ctx.fillStyle = cor;
-    if (s.heroi.arma.startsWith('machado')) {
-      quadrado(0.18, -0.045, 0.78, 0.09, '#6b4526');
-      ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(0.68, -0.04); ctx.quadraticCurveTo(0.62, -0.38, 0.92, -0.34); ctx.quadraticCurveTo(1.14, -0.1, 0.94, 0.05); ctx.closePath(); ctx.fill();
-    } else {
-      quadrado(0.2, -0.04, 0.16, 0.08, '#6b4526');
-      quadrado(0.34, -0.14, 0.07, 0.28, '#f2c72e');
-      ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(0.4, -0.08); ctx.lineTo(0.9, -0.06); ctx.lineTo(1.02, 0); ctx.lineTo(0.9, 0.06); ctx.lineTo(0.4, 0.08); ctx.closePath(); ctx.fill();
-    }
-    ctx.restore();
+  function lamina(x, y, giro) {   // arma na mão apontando para "giro", com o cabo perto do corpo
+    const item = R.lerItem(s.heroi.arma), { ponta, tam } = NA_MAO[item.tipo], d = 0.16 + tam * 0.55;
+    desenharIcone(item, x + Math.cos(giro) * d, y + Math.sin(giro) * d, tam, giro - ponta);
   }
 
   function escudo(hr) {
@@ -368,8 +368,8 @@
     const golpeando = hr.golpeAte > s.t;
     const dura = hr.golpeEspecial ? R.HEROI.duracaoEspecial : R.HEROI.duracaoGolpe;
     const p = golpeando ? (reduzMovimento.matches ? 1 : 1 - (hr.golpeAte - s.t) / dura) : 0;
-    const y = hr.y - 0.05, cor = R.lerItem(hr.arma).cor;
-    if (!golpeando) return lamina(hr.x, y, hr.ang - 0.75, cor);
+    const y = hr.y - 0.05;
+    if (!golpeando) return lamina(hr.x, y, hr.ang - 0.75);
     if (hr.golpeEspecial) {   // berserker: gira em volta do corpo, deixando fogo
       const giro = hr.ang + p * Math.PI * 2;
       for (let k = 0; k < 14; k++) {
@@ -379,14 +379,14 @@
       }
       ctx.globalAlpha = 1;
       anel(hr.x, y, R.HEROI.areaEspecial * (0.4 + 0.5 * p), '#ff9f2e88', 0.12);
-      return lamina(hr.x, y, giro, cor);
+      return lamina(hr.x, y, giro);
     }
     const giro = hr.ang - 1.5 + 2.4 * p;   // golpe simples: desce num arco, com um sopro de vento
     ctx.lineCap = 'round';
     anel(hr.x, y, 0.95, '#ffffffaa', 0.16, hr.ang - 1.5, giro);
     anel(hr.x, y, 0.72, '#ffffff55', 0.08, hr.ang - 1.2, giro);
     ctx.lineCap = 'butt';
-    lamina(hr.x, y, giro, cor);
+    lamina(hr.x, y, giro);
   }
 
   function monstro(mo, hr) {
@@ -425,7 +425,7 @@
     quest();
     s.drops.filter(d => d.andar === s.andar).forEach(d => {
       brilho(d.x, d.y);
-      itemNoChao(R.lerItem(d.id), d.x, d.y);
+      desenharIcone(R.lerItem(d.id), d.x, d.y, 0.76);
     });
     andar.monstros.forEach(mo => monstro(mo, hr));
     andar.monstros.filter(mo => R.MONSTROS[mo.tipo].guardiao).forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, R.MONSTROS[mo.tipo].nome));
