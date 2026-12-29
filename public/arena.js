@@ -40,7 +40,8 @@
   function listarItens() {
     const p = s ? s.heroi : save.progresso;
     const ordem = Object.keys(R.ITENS);
-    const itens = p.itens.map(R.lerItem).sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo) || b.n - a.n);
+    const quantos = p.itens.reduce((conta, id) => conta.set(id, (conta.get(id) ?? 0) + 1), new Map());
+    const itens = [...new Set(p.itens)].map(R.lerItem).sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo) || b.n - a.n);
     $('arn-itens').replaceChildren(...itens.map(item => {
       const usando = p[item.lugar] === item.id, fixo = usando && item.lugar === 'arma';
       const bloqueado = !usando && item.nivel > R.nivelDe(p.xp);
@@ -48,7 +49,7 @@
       botao.dataset.item = item.id;
       botao.setAttribute('aria-label', bloqueado ? `${item.nome}: precisa do nível ${item.nivel}` : `${botao.textContent}: ${item.nome}`);
       return el('li', { className: usando ? 'arn-usando' : '' }, icone(item),
-        el('div', {}, el('strong', { textContent: item.nome }), el('small', { textContent: item.efeito })), botao);
+        el('div', {}, el('strong', { textContent: quantos.get(item.id) > 1 ? `${item.nome} ×${quantos.get(item.id)}` : item.nome }), el('small', { textContent: item.efeito })), botao);
     }));
   }
   function abrirMochila() {
@@ -116,7 +117,7 @@
       const botao = el('button', { type: 'button', disabled: !R.melhorar(p, id), textContent: cheio ? 'Máximo' : `+ ${R.custo(p[id])} SP` });
       botao.dataset.atributo = id;
       botao.setAttribute('aria-label', cheio ? `${a.nome} no máximo` : `Melhorar ${a.nome} por ${R.custo(p[id])} SP`);
-      return el('li', {}, el('div', {}, el('strong', { textContent: `${a.icone} ${a.nome} · Nv.${p[id]}` }), el('small', { textContent: a.efeito })), botao);
+      return el('li', {}, el('div', {}, el('strong', { textContent: `${a.icone} ${a.nome} · Nv.${p[id]}` }), el('small', { textContent: id === 'esquiva' ? `${a.efeito} (hoje: ${(100 * R.chanceEsquiva(p)).toFixed(1).replace('.', ',')}%)` : a.efeito })), botao);
     }));
     escrever('arn-ir', `🗺️ Aventura: fase ${save.fase}`);
     mostrar('melhorias');
@@ -204,7 +205,7 @@
       else if (e.tipo === 'nivel') avisar(`⭐ Você subiu para o nível ${e.nivel}! Vida e mana cheias.`);
       else if (e.tipo === 'skill') avisar(`${e.nome === 'Espada' ? 'Luta' : e.nome} subiu para ${e.nivel}!`);
       else {
-        const [texto, cor] = e.tipo === 'curou' ? [`+${e.valor}`, '#5cf28a'] : e.tipo === 'apanhou' ? [`-${e.valor}`, '#ff8a8a']
+        const [texto, cor] = e.tipo === 'errou' ? ['Errou!', '#9fe8ff'] : e.tipo === 'curou' ? [`+${e.valor}`, '#5cf28a'] : e.tipo === 'apanhou' ? [`-${e.valor}`, '#ff8a8a']
           : [`-${e.valor}${e.critico ? '!' : ''}`, e.critico ? '#ff9f43' : e.especial ? '#ffdf4a' : '#fff'];
         efeitos.push({ x: e.x, y: e.y - 0.5, texto, cor, ate: s.t + 0.6 });
       }

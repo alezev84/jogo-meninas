@@ -19,8 +19,8 @@ globalThis.RegrasArena = (() => {
   /* A força dos bichos acompanha só o nível: arma e armadura boas fazem diferença de verdade */
   const DIFICULDADES = {
     facil:   { nome: 'Fácil', forca: 0.75, xp: 0.8, cor: '#4ccf5f' },
-    medio:   { nome: 'Médio', forca: 1, xp: 1, cor: '#f2c72e' },
-    dificil: { nome: 'Difícil', forca: 1.35, xp: 1.6, cor: '#ff5d62' },
+    medio:   { nome: 'Médio', forca: 1.15, xp: 1, cor: '#f2c72e' },
+    dificil: { nome: 'Difícil', forca: 1.6, xp: 1.6, cor: '#ff5d62' },
   };
 
   // Monstro novo: uma entrada aqui e, se quiser outro visual, um desenho em arena.js
@@ -47,6 +47,7 @@ globalThis.RegrasArena = (() => {
     defesa:  { nome: 'Defesa', icone: '🛡️', efeito: '-1 no dano recebido' },
     critico: { nome: 'Crítico', icone: '🎯', efeito: '+4% de chance de golpe crítico' },
     carga:   { nome: 'Especial', icone: '💥', efeito: 'carrega mais rápido' },
+    esquiva: { nome: 'Esquiva', icone: '💨', efeito: '+0,5% de chance de o bicho errar' },
   };
   const NIVEL_MAX = 10;
 
@@ -90,18 +91,16 @@ globalThis.RegrasArena = (() => {
     if (p[item.lugar] !== id && item.nivel > nivelDe(p.xp)) return null;
     return { ...p, [item.lugar]: p[item.lugar] === id && item.lugar !== 'arma' ? '' : id };
   }
-  // Entra na mochila; repetido vira SP; lugar vazio já equipa
+  // O bicho erra o golpe: cresce sozinho com o nível e um pouco com SP. O teto de 10% evita cavaleiro intocável
+  const chanceEsquiva = p => Math.min(0.1, 0.01 + 0.003 * (nivelDe(p.xp) - 1) + 0.005 * p.esquiva);
+  // Entra na mochila (repetidos ficam guardados, para vender depois); lugar vazio já equipa
   function ganharItem(s, id, eventos) {
     const h = s.heroi, item = lerItem(id);
-    if (h.itens.includes(id)) {
-      h.sp += 15 * item.n;
-      eventos.push({ tipo: 'quest', texto: `${item.nome} repetido: virou ${15 * item.n} SP.` });
-      return;
-    }
+    const repetido = h.itens.includes(id);
     h.itens = [...h.itens, id];
     const vazio = !h[item.lugar] && item.nivel <= nivelDe(h.xp);
     if (vazio) { h[item.lugar] = id; h.hp += item.hp; }
-    eventos.push({ tipo: 'quest', texto: `Você ganhou: ${item.nome}${vazio ? ' (já equipado)' : '. Veja na mochila'}!` });
+    eventos.push({ tipo: 'quest', texto: `Você ganhou: ${item.nome}${vazio ? ' (já equipado)' : repetido ? ' (mais um na mochila)' : '. Veja na mochila'}!` });
   }
   // O material acompanha o nível. premio: 0 = bicho comum; 1 a 3 = chefe (quanto maior, mais chance de item melhor)
   const CHANCE_ACIMA = [0, 0, 0.3, 0.6];
@@ -134,7 +133,8 @@ globalThis.RegrasArena = (() => {
       [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? NIVEL_MAX : 1e6, Math.floor(bruto[k]))) : padrao]);
     const antigo = bruto != null && !('xp' in bruto);   // salvo antes do nível e do bronze
     const novoId = id => (antigo && typeof id === 'string' ? id.replace(/:(\d)$/, (_, n) => `:${Number(n) + 1}`) : id);
-    const itens = [...new Set([ESPADA_INICIAL, ...(Array.isArray(bruto?.itens) ? bruto.itens.map(novoId).filter(lerItem) : [])])];
+    const itens = (Array.isArray(bruto?.itens) ? bruto.itens.map(novoId).filter(lerItem) : []).slice(0, 300);
+    if (!itens.includes(ESPADA_INICIAL)) itens.unshift(ESPADA_INICIAL);
     const usado = lugar => {
       const id = novoId(bruto?.[lugar]);
       return itens.includes(id) && lerItem(id).lugar === lugar ? id : PROGRESSO[lugar];
@@ -469,6 +469,7 @@ globalThis.RegrasArena = (() => {
   }
 
   function levarGolpe(s, bruto, eventos) {
+    if (Math.random() < chanceEsquiva(s.heroi)) { eventos.push({ tipo: 'errou', x: s.heroi.x, y: s.heroi.y }); return; }
     const h = s.heroi, antes = nivelSkill(h.pancadas);
     const def = HEROI.def + h.defesa + bonus(h, 'def') + 0.3 * (nivelDe(h.xp) - 1) + (antes - 1) * 0.75;
     const dano = Math.max(3, Math.round((bruto - def) * (s.t < h.escudoAte ? 0.5 : 1)));
@@ -652,5 +653,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
+  return { chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();
