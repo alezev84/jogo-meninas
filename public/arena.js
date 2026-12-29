@@ -457,8 +457,8 @@
     ctx.restore();
   }
 
-  function lamina(x, y, giro) {   // arma na mão apontando para "giro", com o cabo perto do corpo
-    const item = R.lerItem(s.heroi.arma), { ponta, tam } = NA_MAO[item.tipo], d = 0.18 + tam * 0.45;
+  function lamina(x, y, giro, folga = 0.18) {   // arma apontando para "giro"; folga = distância do cabo até (x, y)
+    const item = R.lerItem(s.heroi.arma), { ponta, tam } = NA_MAO[item.tipo], d = folga + tam * 0.45;
     desenharIcone(item, x + Math.cos(giro) * d, y + Math.sin(giro) * d, tam, giro - ponta);
   }
 
@@ -476,7 +476,7 @@
     const dura = hr.golpeEspecial ? R.HEROI.duracaoEspecial : R.HEROI.duracaoGolpe;
     const p = golpeando ? (reduzMovimento.matches ? 1 : 1 - (hr.golpeAte - s.t) / dura) : 0;
     const y = hr.y - 0.05;
-    if (!golpeando) return lamina(hr.x, y, hr.ang - 0.75);
+    if (!golpeando) return lamina(hr.x - 0.24, hr.y + 0.14, -Math.PI * 0.68, 0);   // parada: sempre na mão de um lado (o escudo fica no outro)
     if (hr.golpeEspecial) {   // berserker: gira em volta do corpo, deixando fogo
       const giro = hr.ang + p * Math.PI * 2;
       for (let k = 0; k < 14; k++) {
@@ -544,10 +544,8 @@
     andar.monstros.filter(mo => R.MONSTROS[mo.tipo].guardiao).forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, R.MONSTROS[mo.tipo].nome));
 
     if (hr.escudoAte > s.t) anel(hr.x, hr.y, 0.6, '#5cf28a', 0.08);
-    const atras = hr.golpeAte <= s.t && Math.sin(hr.ang) < -0.35;   // andando para cima, a espada fica atrás do corpo
-    if (atras) espada(hr);
     PERSO.desenhar(ctx, sprite, { x: hr.x, y: hr.y, tam: 1, aro: PERSO.hex(4), ang: hr.ang, g: hr });
-    if (!atras) espada(hr);
+    espada(hr);
     escudo(hr);
 
     // arbustos por cima e telhados das casas em que você não está
