@@ -2,20 +2,21 @@
 /* Arena (teste): tela, controles e desenho. As contas ficam em regras-arena.js. */
 (() => {
   const R = RegrasArena, E = RegrasEsconde;
-  const CHAVE = 'arena.v1', CASAS_VISIVEIS = 11;
+  const CHAVE = 'arena.v1', CASAS_VISIVEIS = 11, NOME_PADRAO = 'Vila do Carvalho';
   const tela = $('arn-tela');
   const ctx = tela.getContext('2d');
   const teclas = new Set(), analogico = { x: 0, y: 0 };
   let s = null, save = null, sprite = null, efeitos = [], raf = 0, ultimo = 0, camera = null, apagarArmado = false, rugido = null, proximoRugido = 0;
 
   /* ---------- personagem salvo (por perfil) ---------- */
+  const limparNome = v => (typeof v === 'string' && v.replace(/\s+/g, ' ').trim().slice(0, 24)) || NOME_PADRAO;
   function carregar() {   // sempre validado
     const d = Dados.ler(CHAVE) ?? {};
     const n = (v, min) => (Number.isFinite(v) && v >= min ? Math.floor(v) : min);
-    return { recorde: n(d.fase, 0), ajuda: d.ajuda === true, fase: n(d.jogo?.fase, 1), progresso: R.validar(d.jogo) };
+    return { recorde: n(d.fase, 0), ajuda: d.ajuda === true, fase: n(d.jogo?.fase, 1), progresso: R.validar(d.jogo), vila: limparNome(d.vila) };
   }
   function salvar() {
-    const ok = Dados.gravar(CHAVE, { fase: save.recorde, ajuda: save.ajuda, jogo: { fase: save.fase, ...save.progresso } });
+    const ok = Dados.gravar(CHAVE, { fase: save.recorde, ajuda: save.ajuda, vila: save.vila, jogo: { fase: save.fase, ...save.progresso } });
     if (!ok) avisar('Atenção: não consegui salvar neste aparelho.');
   }
   // XP, SP e itens ficam salvos mesmo se o cavaleiro cair ou sair no meio
@@ -24,7 +25,7 @@
     save.progresso = R.progressoDe(s);
     salvar();
   }
-  const novoPersonagem = () => ({ recorde: save.recorde, ajuda: save.ajuda, fase: 1, progresso: { ...R.PROGRESSO } });
+  const novoPersonagem = () => ({ recorde: save.recorde, ajuda: save.ajuda, vila: save.vila, fase: 1, progresso: { ...R.PROGRESSO } });
 
   /* ---------- mochila: aberta no acampamento ou no meio da fase (o jogo pausa) ---------- */
   const SVG = 'http://www.w3.org/2000/svg';
@@ -87,7 +88,11 @@
     escrever('arn-novo', '🗑️ Novo personagem');
     $('arn-novo').classList.toggle('hidden', !tem);
     mostrarSeta();
+    nomearBotoes();
     mostrar('inicio');
+  }
+  function nomearBotoes() {
+    escrever('arn-vila-inicio', `🛖 ${save.vila}`);
   }
 
   // Seta de ajuda: opcional, fica salva no perfil
@@ -106,6 +111,23 @@
     teclas.clear();
     analogico.x = analogico.y = 0;
     if (!d.open) d.showModal();
+  }
+
+  /* ---------- conversa com quem mora na vila: as falas e opções ficam nas regras ---------- */
+  function conversar(id) {
+    const npc = R.NPCS[id];
+    escrever('arn-npc-nome', `${npc.nome}, ${npc.cargo}`);
+    escrever('arn-npc-fala', id === 'admin' ? `Bem-vindo à ${save.vila}! Sobre o que quer saber?` : npc.fala);
+    $('arn-nome-form').classList.add('hidden');
+    $('arn-npc-opcoes').replaceChildren(...npc.opcoes.map((o, k) => {
+      const botao = el('button', { type: 'button', textContent: o.rotulo });
+      botao.dataset.npc = id;
+      botao.dataset.opcao = k;
+      return botao;
+    }));
+    teclas.clear();
+    analogico.x = analogico.y = 0;
+    $('arn-npc').showModal();
   }
 
   function telaMelhorias() {
@@ -130,9 +152,10 @@
 
   function placar() {
     const h = s.heroi, max = R.maximos(h);
-    escrever('arn-fase', s.modo === 'fase' ? `Fase ${s.fase} · ${s.andares[s.andar].nome}` : s.andares[s.andar].nome);
+    escrever('arn-fase', s.modo === 'fase' ? `Fase ${s.fase} · ${s.andares[s.andar].nome}` : s.modo === 'vila' ? save.vila : s.andares[s.andar].nome);
     const q = s.quest, nivel = R.nivelDe(h.xp);
-    const meta = s.modo === 'salao' ? 'Escolha um portal'
+    const meta = s.modo === 'vila' ? (s.seguro ? '🛖 Vila (segura)' : '⚔️ Campo de caça')
+      : s.modo === 'salao' ? 'Escolha um portal'
       : s.chefe ? (s.modo === 'circuito' ? `Bichos: ${s.monstros.length}` : '👑 Derrote o chefe')
       : q ? `🕯️ ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
       : `Chefe: ${s.abates}/${s.meta}`;
@@ -149,11 +172,14 @@
     escrever('arn-atacar', h.alvo === null ? '⚔️ Atacar' : '🔁 Trocar alvo');
   }
 
-  // onde = 'fase', 'salao' ou a dificuldade de um portal
-  function comecar(onde = 'fase') {
+  // onde = 'fase', 'vila', 'salao' ou a dificuldade de um portal
+  function comecar(onde = 'fase', chegada) {
+    const deOndeVim = s?.modo;
     guardar();
     try {
-      s = onde === 'fase' ? R.criarFase(save.fase, save.progresso) : onde === 'salao' ? R.criarSalao(save.progresso) : R.criarCircuito(onde, save.progresso);
+      s = onde === 'fase' ? R.criarFase(save.fase, save.progresso)
+        : onde === 'vila' ? R.criarVila(save.progresso, chegada ?? (deOndeVim === 'salao' ? 'caverna' : 'inicio'))
+        : onde === 'salao' ? R.criarSalao(save.progresso) : R.criarCircuito(onde, save.progresso);
       sprite = PERSO.sprite(PERSO.vestir(PERSO.meuLook(), 3, 4));   // o seu avatar, de azul
     } catch (erro) {
       console.error('Arena:', erro);
@@ -169,7 +195,9 @@
     rugido = null;
     proximoRugido = 1.5;
     avisar('');
-    if (s.modo === 'salao') abrirPergaminho('Caverna dos portais', R.dica(s));
+    $('arn-dica').classList.toggle('hidden', s.modo === 'vila');
+    if (s.modo === 'vila') avisar(`${save.vila}: chegue perto das pessoas para conversar.`);
+    else if (s.modo === 'salao') abrirPergaminho('Caverna dos portais', R.dica(s));
     else if (s.modo === 'circuito') abrirPergaminho(`Circuito ${R.DIFICULDADES[s.dif].nome.toLowerCase()}`, R.dica(s));
     else if (s.quest) abrirPergaminho(`Fase ${s.fase}: missão`, 'Algo estranho aconteceu nesta floresta. Há um pergaminho no chão, logo acima de você: passe por cima para ler.');
     else abrirPergaminho(`Fase ${s.fase}: caçada`, R.dica(s));
@@ -186,19 +214,20 @@
     guardar();
     avisar(venceu ? `🏆 ${naFase ? `Fase ${s.fase} limpa` : `Circuito ${R.DIFICULDADES[s.dif].nome.toLowerCase()} vencido`}! SP: ${s.heroi.sp}. ${premio}`
       : `Você caiu. O que ganhou está salvo. Tente de novo!`);
-    escrever('arn-seguir', !naFase ? 'Voltar aos portais 🌀' : venceu ? 'Gastar pontos ➡️' : `Tentar a fase ${s.fase} de novo`);
+    escrever('arn-seguir', s.modo === 'vila' ? 'Voltar à vila 🛖' : !naFase ? 'Voltar aos portais 🌀' : venceu ? 'Gastar pontos ➡️' : `Tentar a fase ${s.fase} de novo`);
     $('arn-seguir').classList.remove('hidden');
   }
 
   function reagir(eventos) {
     const portal = eventos.find(e => e.tipo === 'portal');
-    if (portal) return comecar(portal.dif);
+    if (portal) return comecar(portal.onde);
     if (eventos.some(e => e.tipo === 'nivel' || e.tipo === 'quest')) guardar();
     for (const e of eventos) {
       if (e.tipo === 'longe') avisar('Chegue mais perto para usar o especial.');
       else if (e.tipo === 'semMana') avisar('Mana insuficiente para curar.');
       else if (e.tipo === 'semAlvo') avisar('Nenhum monstro à vista.');
       else if (e.tipo === 'quest') avisar(e.texto);
+      else if (e.tipo === 'npc') conversar(e.id);
       else if (e.tipo === 'pergaminho') abrirPergaminho(e.titulo, e.texto);
       else if (e.tipo === 'andar') avisar(`Você chegou em: ${e.nome}.`);
       else if (e.tipo === 'chefe') avisar(`👑 ${e.nome} apareceu em: ${e.andar}!`);
@@ -288,7 +317,7 @@
   }
 
   function portal(p) {
-    const { nome, cor } = R.DIFICULDADES[p.dif], gira = reduzMovimento.matches ? 0 : s.t * 2;
+    const { nome, cor } = p, gira = reduzMovimento.matches ? 0 : s.t * 2;
     circulo(p.x, p.y, 0.62, '#1b1426');
     for (let k = 0; k < 3; k++) anel(p.x, p.y, 0.6 - k * 0.17, cor, 0.09, gira * (k % 2 ? -1 : 1) + k, gira * (k % 2 ? -1 : 1) + k + 4.6);
     esdEtiqueta(ctx, p.x, p.y - 1.1, nome);
@@ -447,6 +476,7 @@
     const visiveis = [];
     for (let j = Math.floor(camY); j < Math.min(m.h, camY + h / T + 1); j++) for (let i = Math.floor(camX); i < Math.min(m.w, camX + w / T + 1); i++) visiveis.push([i, j]);
     comTema(andar.tema, () => visiveis.forEach(([i, j]) => esdTile(ctx, m.g[j][i], i, j, (i + j) % 2, m.teto[j * m.w + i] > 0 || Boolean(TEMAS[andar.tema].interno))));
+    s.caminhos.forEach(([x, y, larg, alt]) => quadrado(x, y, larg, alt, '#d8b878aa'));
     andar.escadas.forEach(e => escada(e, s.andares[e.para].nome));
     quest();
     s.portais.forEach(portal);
@@ -455,6 +485,10 @@
       desenharIcone(R.lerItem(d.id), d.x, d.y, 0.76);
     });
     andar.monstros.forEach(mo => monstro(mo, hr));
+    s.npcs.forEach((n, k) => {
+      PERSO.desenhar(ctx, PERSO.aleatorio(k * 7 + 3, k ? 7 : 2), { x: n.x, y: n.y, tam: 1, aro: k ? '#f0a030' : '#e8578b' });
+      esdEtiqueta(ctx, n.x, n.y - 1.2, R.NPCS[n.id].nome);
+    });
     andar.monstros.filter(mo => R.MONSTROS[mo.tipo].guardiao).forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, R.MONSTROS[mo.tipo].nome));
 
     if (hr.escudoAte > s.t) anel(hr.x, hr.y, 0.6, '#5cf28a', 0.08);
@@ -533,7 +567,29 @@
     if (m) { R.selecionar(s, m.id); placar(); }
   });
 
-  $('arn-seguir').addEventListener('click', () => (s.modo !== 'fase' ? comecar('salao') : s.fim === 'vitoria' ? telaMelhorias() : comecar()));
+  $('arn-seguir').addEventListener('click', () => (s.modo === 'vila' ? comecar('vila', 'inicio') : s.modo !== 'fase' ? comecar('salao') : s.fim === 'vitoria' ? telaMelhorias() : comecar()));
+  document.querySelectorAll('.arn-vila').forEach(b => b.addEventListener('click', () => comecar('vila', 'inicio')));
+  $('arn-npc-opcoes').addEventListener('click', e => {   // delegação
+    const botao = e.target.closest('button');
+    if (!botao) return;
+    const opcao = R.NPCS[botao.dataset.npc].opcoes[botao.dataset.opcao];
+    if (opcao.acao === 'treinar') { $('arn-npc').close(); telaMelhorias(); }
+    else if (opcao.acao === 'renomear') {
+        $('arn-nome-form').classList.remove('hidden');
+        $('arn-nome').value = save.vila;
+        $('arn-nome').focus();
+      } else escrever('arn-npc-fala', opcao.resposta);
+  });
+  $('arn-nome-form').addEventListener('submit', e => {
+    e.preventDefault();
+    save.vila = limparNome($('arn-nome').value);
+    salvar();
+    nomearBotoes();
+    placar();
+    $('arn-nome-form').classList.add('hidden');
+    escrever('arn-npc-fala', `Pronto! Agora o lugar se chama ${save.vila}.`);
+  });
+  $('arn-npc').addEventListener('close', () => { if (s) tela.focus({ preventScroll: true }); });
   document.querySelectorAll('.arn-caverna').forEach(b => b.addEventListener('click', () => comecar('salao')));
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
   $('arn-acampar').addEventListener('click', telaMelhorias);
@@ -573,6 +629,7 @@
     guardar();
     $('arn-pergaminho').close();
     $('arn-mochila').close();
+    $('arn-npc').close();
     cancelAnimationFrame(raf);
     s = null;
     teclas.clear();
@@ -582,6 +639,7 @@
   JOGOS.arena = {
     nome: 'Arena (teste)', icone: '⚔️',
     ajuda: [
+      'Vila: converse chegando perto das pessoas. Na vila não se luta e a vida se recupera. A leste há bichos que voltam depois de um tempo. Item no chão some em 10 minutos ou quando você sai do mapa.',
       'Caverna dos portais: escolha fácil, médio ou difícil, atravesse as salas e vença o chefe. Dá para repetir quantas vezes quiser.',
       'Derrotar monstros dá XP. Subir de nível deixa você mais forte e libera armas melhores.',
       'Aventura: derrote monstros até o chefe aparecer e vença o chefe para passar de fase.',

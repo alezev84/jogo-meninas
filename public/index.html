@@ -464,6 +464,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
   <section id="jogo-arena" class="pilha hidden" aria-label="Arena">
     <div id="arn-inicio" class="pilha">
       <p id="arn-inicio-texto" role="status"></p>
+      <button type="button" id="arn-vila-inicio" class="arn-vila">🛖 Vila do Carvalho</button>
       <button type="button" class="arn-caverna">🌀 Caverna dos portais</button>
       <button type="button" id="arn-comecar">🗺️ Aventura</button>
       <button type="button" id="arn-acampar-inicio">🏕️ Acampamento e mochila</button>
@@ -475,6 +476,7 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
       <p id="arn-sp" role="status"></p>
       <ul id="arn-lista" class="arn-lista"></ul>
       <button type="button" class="arn-mochila-abrir">🎒 Mochila</button>
+      <button type="button" class="arn-vila">🛖 Voltar à vila</button>
       <button type="button" id="arn-ir"></button>
       <button type="button" class="arn-caverna">🌀 Caverna dos portais</button>
     </div>
@@ -614,6 +616,18 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
 
+<dialog id="arn-npc" class="ajuda" aria-labelledby="arn-npc-nome">
+  <h2 id="arn-npc-nome"></h2>
+  <p id="arn-npc-fala" role="status"></p>
+  <div id="arn-npc-opcoes" class="pilha"></div>
+  <form id="arn-nome-form" class="pilha hidden">
+    <label for="arn-nome">Novo nome da vila</label>
+    <input id="arn-nome" maxlength="24" required autocomplete="off">
+    <button type="submit">Salvar nome</button>
+  </form>
+  <form method="dialog"><button>Até logo</button></form>
+</dialog>
+
 <dialog id="arn-pergaminho" class="ajuda pergaminho" aria-labelledby="arn-per-titulo" aria-describedby="arn-per-texto">
   <h2 id="arn-per-titulo"></h2>
   <p id="arn-per-texto"></p>
@@ -662,6 +676,9 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
 .arn-usando{outline:2px solid currentColor}
 #arn-mochila .arn-lista{max-height:50vh;overflow-y:auto;padding:2px;margin-bottom:var(--e2)}
 #arn-mochila .arn-lista button{min-width:5rem;min-height:2.75rem}
+#arn-npc-opcoes,#arn-nome-form{margin:var(--e2) 0}
+#arn-npc button,#arn-npc input{min-height:2.75rem}
+#arn-nome{font:inherit;padding:0 var(--e2);width:100%;box-sizing:border-box}
 @media (hover:hover) and (pointer:fine){.arn-acoes{grid-template-columns:repeat(3,1fr)}#arn-atacar{grid-column:auto}}
 body:has(#tela-jogos:not(.hidden) #jogo-arena:not(.hidden) #arn-jogo:not(.hidden)) :is(h1,.trocar-perfil,.nav){display:none}
 .so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

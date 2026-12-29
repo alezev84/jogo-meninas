@@ -237,11 +237,12 @@ globalThis.RegrasArena = (() => {
   }
 
   const forcaDoNivel = xp => 1 + (nivelDe(xp) - 1) * FORCA_POR_NIVEL;
-  function fabrica(forca) {
+  function fabrica(forca) {   // forca: número, ou função quando muda durante o passeio (vila)
     let id = 0;
     return (tipo, p) => {
-      const t = MONSTROS[tipo], hp = Math.round(t.hp * forca);
-      return { id: id++, tipo, x: p.x, y: p.y, hp, hpMax: hp, dano: Math.round(t.dano * forca), espera: 0, preparo: 0, feridoAte: 0, rota: [], recalc: 0 };
+      const f = typeof forca === 'function' ? forca() : forca;
+      const t = MONSTROS[tipo], hp = Math.round(t.hp * f);
+      return { id: id++, tipo, x: p.x, y: p.y, hp, hpMax: hp, dano: Math.round(t.dano * f), espera: 0, preparo: 0, feridoAte: 0, rota: [], recalc: 0 };
     };
   }
   function criarHeroi(progresso, p) {
@@ -252,7 +253,7 @@ globalThis.RegrasArena = (() => {
     heroi.mp = max.mp;
     return heroi;
   }
-  const estado = base => ({ andar: 0, t: 0, fim: null, abates: 0, drops: [], chefe: null, quest: null, meta: 0, portais: [], ...base,
+  const estado = base => ({ andar: 0, t: 0, fim: null, abates: 0, drops: [], chefe: null, quest: null, meta: 0, portais: [], npcs: [], casas: [], caminhos: [], renascer: [], npcPerto: null, seguro: false, ...base,
     get mapa() { return this.andares[this.andar].mapa; },
     get monstros() { return this.andares[this.andar].monstros; },
     set monstros(lista) { this.andares[this.andar].monstros = lista; } });
@@ -265,9 +266,89 @@ globalThis.RegrasArena = (() => {
     const W = 13, H = 11, g = rocha(W, H);
     escavar(g, 1, 1, W - 2, H - 2);
     const mapa = fechar(W, H, g);
-    const portais = Object.keys(DIFICULDADES).map((dif, k) => ({ dif, x: 2.5 + k * 4, y: 3.5 }));
+    const portais = Object.entries(DIFICULDADES).map(([onde, d], k) => ({ onde, nome: d.nome, cor: d.cor, x: 2.5 + k * 4, y: 3.5 }));
+    portais.push({ onde: 'vila', nome: 'Vila', cor: '#9fd0ff', x: 1.8, y: 8.5 });
     return estado({ modo: 'salao', andares: [{ nome: 'Salão dos portais', tema: 'caverna', mapa, escadas: [], monstros: [] }],
       portais, heroi: criarHeroi(progresso, { x: 6.5, y: 8.5 }) });
+  }
+
+  /* ---------- Vila do Carvalho: o mapa principal. É sempre o mesmo desenho ----------
+     Oeste (x < DIVISA): vila segura, sem luta. Leste: campo de caça, onde os bichos renascem. */
+  const DIVISA = 30, PRAZO_ITEM = 600, RENASCE_EM = 20, FORCA_DO_CAMPO = 0.85;
+  const NPCS = {
+    admin: { nome: 'Dona Amora', cargo: 'Administradora', fala: 'Bem-vindo à Vila do Carvalho! Sobre o que quer saber?', opcoes: [
+      { rotulo: '⚔️ Onde caçar?', resposta: 'Siga a estrada para o leste e passe pela cerca de árvores. Logo depois vivem as gosmas; mais ao fundo, os morcegos. Eles voltam depois de um tempo.' },
+      { rotulo: '🌀 Onde há desafios?', resposta: 'Ao norte fica o portal da Caverna, com três dificuldades e um chefe em cada uma.' },
+      { rotulo: '🏋️ Onde treinar?', resposta: 'O Mestre Bento fica no sudoeste, junto aos barris de treino.' },
+      { rotulo: '🏠 Posso ter uma casa?', resposta: 'Há duas casas abertas, uma a noroeste e outra ao sul. Entre e conheça! O aluguel ainda vai abrir.' },
+      { rotulo: '🪙 Onde fica a loja?', resposta: 'O mercador ainda está a caminho. Guarde os itens repetidos: ele vai querer comprar.' },
+      { rotulo: '✏️ Mudar o nome da vila', acao: 'renomear' },
+    ] },
+    mestre: { nome: 'Mestre Bento', cargo: 'Treinador', fala: 'Quer ficar mais forte?', opcoes: [
+      { rotulo: '🏋️ Treinar agora', acao: 'treinar' },
+      { rotulo: '❓ Como funciona?', resposta: 'Cada bicho vencido dá SP. Aqui você troca SP por vida, força, defesa, esquiva e mais. O seu nível define o máximo.' },
+    ] },
+  };
+  const CACA = [['gosma', 10, DIVISA + 3, 43], ['morcego', 8, 44, 54]];   // bicho, quantos, de x até x
+  const ENTRADA_DA_VILA = { inicio: { x: 15.5, y: 19.5 }, caverna: { x: 15.5, y: 7.5 } };
+
+  function criarVila(progresso = PROGRESSO, chegada = 'inicio') {
+    const W = 56, H = 34, rand = rng(2026);
+    const g = Array.from({ length: H }, (_, j) => Array.from({ length: W }, (_, i) => (i === 0 || j === 0 || i === W - 1 || j === H - 1 ? T.ARVORE : T.CHAO)));
+    for (let j = 1; j < H - 1; j++) if (j < 15 || j > 18) g[j][DIVISA] = T.ARVORE;   // cerca com um portão
+    const mapa = fechar(W, H, g);
+    const casa = (n, x, y, w, h, porta = h - 1) => {   // porta de 2 casas (embaixo, ou em cima com porta = 0); o telhado some quando se entra
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+        const parede = i === x || i === x + w - 1 || j === y || j === y + h - 1;
+        if (parede) g[j][i] = T.PAREDE; else mapa.teto[j * W + i] = n;
+      }
+      g[y + porta][x + 3] = g[y + porta][x + 4] = T.CHAO;
+      const fundo = porta ? y + 1 : y + h - 2;
+      g[fundo][x + 1] = g[fundo][x + 2] = T.CAIXA;   // móveis provisórios
+      g[fundo][x + w - 2] = T.BARRIL;
+    };
+    casa(1, 4, 4, 8, 6);
+    casa(2, 20, 24, 8, 6, 0);
+    for (const [i, j] of [[4, 24], [4, 27], [11, 24]]) g[j][i] = T.BARRIL;   // campo de treino
+    for (const [i, j] of [[20, 7], [22, 5], [25, 9], [3, 14], [26, 21], [13, 30], [2, 31], [27, 3]]) g[j][i] = T.ARVORE;
+    for (const [i, j] of [[12, 16], [19, 16], [12, 21], [19, 21], [7, 11], [23, 13]]) g[j][i] = T.ARBUSTO;
+    for (let k = 0; k < 90; k++) {   // mato e pedras no campo de caça
+      const i = DIVISA + 3 + Math.floor(rand() * (W - DIVISA - 5)), j = 2 + Math.floor(rand() * (H - 4));
+      if (aberto(g, i, j) && !(j >= 14 && j <= 19)) g[j][i] = rand() < 0.6 ? T.ARVORE : rand() < 0.5 ? T.PEDRA : T.ARBUSTO;
+    }
+    const heroi = criarHeroi(progresso, ENTRADA_DA_VILA[chegada] ?? ENTRADA_DA_VILA.inicio);
+    const criar = fabrica(() => forcaDoNivel(heroi.xp) * FORCA_DO_CAMPO);
+    const livres = E.casas(mapa).livres, ocupados = [];
+    const monstros = CACA.flatMap(([tipo, n, de, ate]) => Array.from({ length: n }, () => {
+      const zona = livres.filter(p => p.x > de && p.x < ate), folga = zona.filter(p => ocupados.every(o => dist(o, p) > 3));
+      const lista = folga.length ? folga : zona, p = lista[Math.floor(rand() * lista.length)];
+      ocupados.push(p);
+      return { ...criar(tipo, p), casa: { x: p.x, y: p.y } };
+    }));
+    return estado({ modo: 'vila', criar, heroi, seguro: true,
+      andares: [{ nome: 'Vila do Carvalho', tema: 'floresta', mapa, escadas: [], monstros }],
+      caminhos: [[5, 16, 36, 2], [15, 5, 2, 20], [7, 10, 2, 6], [23, 18, 2, 7], [8, 18, 2, 7]],   // x, y, largura, altura (só desenho)
+      portais: [{ onde: 'salao', nome: 'Caverna dos portais', cor: '#b77bff', x: 16, y: 4.5 }],
+      npcs: [{ id: 'admin', x: 19.5, y: 14.5 }, { id: 'mestre', x: 7.5, y: 26.5 }] });
+  }
+
+  // Coisas que só a vila tem: descanso, conversa e bichos que voltam
+  function viverNaVila(s, dt, eventos) {
+    const h = s.heroi, max = maximos(h);
+    s.seguro = h.x < DIVISA + 1;
+    if (s.seguro) {
+      h.alvo = null;
+      h.hp = Math.min(max.hp, h.hp + max.hp * 0.08 * dt);
+      h.mp = Math.min(max.mp, h.mp + max.mp * 0.08 * dt);
+    }
+    const perto = s.npcs.find(n => dist(n, h) < 1.3);
+    if (perto && s.npcPerto !== perto.id) eventos.push({ tipo: 'npc', id: perto.id });
+    if (perto || s.npcs.every(n => dist(n, h) > 2)) s.npcPerto = perto?.id ?? null;   // precisa se afastar para chamar de novo
+    s.renascer = s.renascer.filter(r => {
+      if (s.t < r.quando || dist(r.casa, h) < 7) return true;   // nunca nasce em cima de você
+      s.monstros.push({ ...s.criar(r.tipo, r.casa), casa: r.casa });
+      return false;
+    });
   }
 
   // Salas em zigue-zague (4 colunas x 2 linhas): começa embaixo à esquerda e o chefe fica embaixo à direita
@@ -361,6 +442,7 @@ globalThis.RegrasArena = (() => {
 
   // O que fazer agora, em palavras (pergaminhos e botão "Ver objetivo")
   function dica(s) {
+    if (s.modo === 'vila') return 'Converse com quem mora aqui chegando perto. A leste, depois do portão, há bichos para caçar; ao norte fica o portal da Caverna.';
     if (s.modo === 'salao') return 'Escolha um portal andando até ele: verde é fácil, amarelo é médio, vermelho é difícil. Quanto mais difícil, mais XP e melhores os prêmios.';
     if (s.modo === 'circuito') return `Atravesse as salas até o fundo da caverna e derrote o ${MONSTROS[s.chefe.monstro.tipo].nome}. O que você ganhar no caminho já fica salvo.`;
     if (s.chefe) return `${MONSTROS[s.chefe.monstro.tipo].nome} apareceu em: ${s.andares[s.chefe.andar].nome}. Vença o chefe para passar de fase!`;
@@ -440,6 +522,7 @@ globalThis.RegrasArena = (() => {
   // Para onde ir agora (a tela mostra uma seta)
   function objetivo(s) {
     const h = s.heroi;
+    if (s.modo === 'vila') return null;
     const escadaPara = andar => s.andares[s.andar].escadas.find(e => e.para === (s.andar === 0 ? andar : 0));
     if (s.chefe) return s.chefe.andar === s.andar ? s.chefe.monstro : escadaPara(s.chefe.andar);
     if (s.quest) {   // próximo passo da quest
@@ -511,7 +594,9 @@ globalThis.RegrasArena = (() => {
     usarEscada(s, eventos);
     usarQuest(s, eventos);
     const portal = s.portais.find(p => dist(p, h) < 0.6);
-    if (portal) { s.fim = 'portal'; eventos.push({ tipo: 'portal', dif: portal.dif }); return eventos; }
+    if (portal) { s.fim = 'portal'; eventos.push({ tipo: 'portal', onde: portal.onde }); return eventos; }
+    if (s.modo === 'vila') viverNaVila(s, dt, eventos);
+    s.drops = s.drops.filter(d => !(d.ate < s.t));   // item no chão some depois de um tempo
     s.drops = s.drops.filter(d => {   // passar por cima recolhe
       if (d.andar !== s.andar || dist(d, h) > 0.7) return true;
       ganharItem(s, d.id, eventos);
@@ -522,6 +607,16 @@ globalThis.RegrasArena = (() => {
       const tipo = MONSTROS[m.tipo], d = dist(m, h);
       m.espera = Math.max(0, m.espera - dt);
       m.recalc = Math.max(0, m.recalc - dt);
+      // bicho da vila: se você se protegeu ou ele foi longe demais, volta para o seu canto e se recupera
+      if (m.casa && (s.seguro || dist(m, m.casa) > 12)) m.voltando = true;
+      if (m.voltando) {
+        m.preparo = 0;
+        if (dist(m, m.casa) < 0.6) { m.voltando = false; m.hp = m.hpMax; continue; }
+        if (m.recalc <= 0 || !m.rota.length) { m.rota = E.caminho(s.mapa, m, m.casa); m.recalc = 0.5; }
+        if (m.rota[0] && dist(m, m.rota[0]) < 0.15) m.rota.shift();
+        andarAte(s, m, m.rota[0] ?? m.casa, tipo.vel * dt);
+        continue;
+      }
 
       if (m.preparo > 0) {   // parado, avisando o golpe: dá tempo de fugir
         m.preparo -= dt;
@@ -557,7 +652,7 @@ globalThis.RegrasArena = (() => {
     return eventos;
   }
 
-  const aoAlcance = (s, alcance) => s.monstros
+  const aoAlcance = (s, alcance) => (s.seguro ? [] : s.monstros)   // na vila não se luta
     .filter(m => dist(s.heroi, m) <= alcance && E.linhaLivre(s.mapa, s.heroi.x, s.heroi.y, m.x, m.y))
     .sort((a, b) => dist(s.heroi, a) - dist(s.heroi, b));
 
@@ -606,7 +701,8 @@ globalThis.RegrasArena = (() => {
         s.fim = 'vitoria';
         ganharItem(s, sortearItem(nivelDe(h.xp), s.dif ? Object.keys(DIFICULDADES).indexOf(s.dif) + 1 : 3), eventos);
       } else s.abates++;
-      if (Math.random() < (CHANCE_DROP[m.tipo] ?? 0)) s.drops.push({ id: sortearItem(nivelDe(h.xp)), andar: s.andar, x: m.x, y: m.y });
+      if (Math.random() < (CHANCE_DROP[m.tipo] ?? 0)) s.drops.push({ id: sortearItem(nivelDe(h.xp)), andar: s.andar, x: m.x, y: m.y, ate: s.t + PRAZO_ITEM });
+      if (m.casa) s.renascer.push({ tipo: m.tipo, casa: m.casa, quando: s.t + RENASCE_EM });
     }
     if (nivelDe(h.xp) > antesNivel) {   // subiu de nível: enche a vida e a mana
       const max = maximos(h);
@@ -621,7 +717,7 @@ globalThis.RegrasArena = (() => {
 
   function atacarAlvo(s, eventos) {
     const h = s.heroi, alvo = s.monstros.find(m => m.id === h.alvo);
-    if (s.fim || !alvo) return;
+    if (s.fim || s.seguro || !alvo) return;
     const d = dist(h, alvo);
     if (d > HEROI.perdeAlvo) { h.alvo = null; return; }
     if (d > alcanceContra(alvo) || !E.linhaLivre(s.mapa, h.x, h.y, alvo.x, alvo.y)) return;   // continua marcado
@@ -653,5 +749,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h.hp - antes) }];
   }
 
-  return { chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
+  return { NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();
