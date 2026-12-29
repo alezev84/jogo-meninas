@@ -438,11 +438,11 @@
   /* Ícones desenhados no jogo. "ponta" = para onde a arma aponta no desenho original; "tam" = tamanho na mão, em casas.
      Para trocar por PNG no futuro, basta mudar desenharIcone. */
   const NA_MAO = {
-    adaga: { ponta: Math.PI / 4, tam: 0.62 },
-    espada: { ponta: -Math.PI / 4, tam: 0.8 },
-    longa: { ponta: -Math.PI / 4, tam: 1 },
-    machadinha: { ponta: -Math.PI / 3, tam: 0.74 },
-    machado: { ponta: -Math.PI / 4, tam: 0.88 },
+    adaga: { ponta: Math.PI / 4, tam: 0.34 },
+    espada: { ponta: -Math.PI / 4, tam: 0.52 },
+    longa: { ponta: -Math.PI / 4, tam: 0.68 },
+    machadinha: { ponta: -Math.PI / 3, tam: 0.46 },
+    machado: { ponta: -Math.PI / 4, tam: 0.6 },
   };
   const caminhos = {};   // Path2D de cada ícone, criado uma vez
   function desenharIcone(item, x, y, tam, giro = 0) {
@@ -458,7 +458,7 @@
   }
 
   function lamina(x, y, giro) {   // arma na mão apontando para "giro", com o cabo perto do corpo
-    const item = R.lerItem(s.heroi.arma), { ponta, tam } = NA_MAO[item.tipo], d = 0.16 + tam * 0.55;
+    const item = R.lerItem(s.heroi.arma), { ponta, tam } = NA_MAO[item.tipo], d = 0.18 + tam * 0.45;
     desenharIcone(item, x + Math.cos(giro) * d, y + Math.sin(giro) * d, tam, giro - ponta);
   }
 
