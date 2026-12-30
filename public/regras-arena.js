@@ -112,7 +112,7 @@ globalThis.RegrasArena = (() => {
     return `${tipos[Math.floor(rand() * tipos.length)]}:${Math.max(1, Math.min(MATERIAIS.length, n))}`;
   }
   const PROGRESSO = { sp: 0, xp: 0, golpes: 0, pancadas: 0, ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])),
-    ouro: 0, pocaoVida: 0, pocaoMana: 0, itens: [ESPADA_INICIAL], arma: ESPADA_INICIAL, escudo: '', armadura: '' };   // itens: nunca alterar a lista no lugar
+    ouro: 0, pocaoVida: 0, pocaoMana: 0, missoes: 0, missaoAtiva: 0, missaoFeitos: 0, itens: [ESPADA_INICIAL], arma: ESPADA_INICIAL, escudo: '', armadura: '' };   // itens: nunca alterar a lista no lugar
 
   /* ---------- loja da vila: vende poções e compra itens ---------- */
   const POCOES = {
@@ -133,6 +133,44 @@ globalThis.RegrasArena = (() => {
     const k = p.itens.indexOf(id);
     if (k < 0 || sobrando(p, id) < 1) return null;
     return { ...p, ouro: p.ouro + precoDeVenda(id), itens: p.itens.toSpliced(k, 1) };
+  }
+
+  /* ---------- missões da vila: uma de cada vez, na ordem; ao fim da lista ela recomeça pedindo e pagando mais ----------
+     Missão nova: uma linha aqui. "premioItem" dá também um equipamento. */
+  const MISSOES = [
+    { alvo: 'gosma', n: 10, ouro: 40, xp: 60, pedido: 'As gosmas estão chegando perto demais da cerca.', nome: 'Gosmas' },
+    { alvo: 'morcego', n: 6, ouro: 60, xp: 100, pedido: 'Ninguém dorme com tanto morcego no leste.', nome: 'Morcegos' },
+    { alvo: 'reiGosma', n: 1, ouro: 80, xp: 150, pedido: 'O Rei Gosma manda nas outras. Ele mora no fim da Caverna fácil, pelo portal ao norte.', nome: 'Rei Gosma', premioItem: true },
+  ];
+  // p.missoes = quantas já foram entregues
+  function missaoAtual(p) {
+    const base = MISSOES[p.missoes % MISSOES.length], volta = Math.floor(p.missoes / MISSOES.length), mais = 1 + 0.5 * Math.min(volta, 6);
+    const chefe = MONSTROS[base.alvo].chefe;
+    return { ...base, n: chefe ? 1 : Math.round(base.n * mais), ouro: Math.round(base.ouro * mais), xp: Math.round(base.xp * mais) };
+  }
+  const missaoCumprida = p => Boolean(p.missaoAtiva) && p.missaoFeitos >= missaoAtual(p).n;
+  function aceitarMissao(s) {
+    Object.assign(s.heroi, { missaoAtiva: 1, missaoFeitos: 0 });
+  }
+  // Entrega a missão cumprida: devolve os acontecimentos (vazio se ainda não der)
+  function receberMissao(s) {
+    const h = s.heroi;
+    if (!missaoCumprida(h)) return [];
+    const m = missaoAtual(h), eventos = [], antes = nivelDe(h.xp);
+    h.ouro += m.ouro;
+    h.xp += m.xp;
+    Object.assign(h, { missoes: h.missoes + 1, missaoAtiva: 0, missaoFeitos: 0 });
+    if (m.premioItem) ganharItem(s, sortearItem(nivelDe(h.xp), 2), eventos);
+    subiu(s, antes, eventos);
+    return eventos;
+  }
+  function subiu(s, antes, eventos) {   // subiu de nível: enche a vida e a mana
+    const h = s.heroi;
+    if (nivelDe(h.xp) <= antes) return;
+    const max = maximos(h);
+    h.hp = max.hp;
+    h.mp = max.mp;
+    eventos.push({ tipo: 'nivel', nivel: nivelDe(h.xp) });
   }
 
   // Skill por uso: cada nível pede mais prática que o anterior (nível 2 = 30 usos, 3 = 90, 4 = 180, 5 = 300…)
@@ -298,6 +336,7 @@ globalThis.RegrasArena = (() => {
   const DIVISA = 30, PRAZO_ITEM = 600, RENASCE_EM = 20, FORCA_DO_CAMPO = 0.85;
   const NPCS = {
     admin: { nome: 'Dona Amora', cargo: 'Administradora', fala: 'Bem-vindo à Vila do Carvalho! Sobre o que quer saber?', opcoes: [
+      { rotulo: '📜 Tem trabalho para mim?', acao: 'missao' },
       { rotulo: '⚔️ Onde caçar?', resposta: 'Siga a estrada para o leste e passe pela cerca de árvores. Logo depois vivem as gosmas; mais ao fundo, os morcegos. Eles voltam depois de um tempo e deixam ouro.' },
       { rotulo: '🌀 Onde há desafios?', resposta: 'Ao norte fica o portal da Caverna, com três dificuldades e um chefe em cada uma. No fim da estrada, a oeste, o portal da Aventura.' },
       { rotulo: '🏋️ Onde treinar?', resposta: 'O Mestre Bento fica no sudoeste, junto aos barris de treino.' },
@@ -468,7 +507,7 @@ globalThis.RegrasArena = (() => {
 
   // O que fazer agora, em palavras (pergaminhos e botão "Ver objetivo")
   function dica(s) {
-    if (s.modo === 'vila') return 'Converse com quem mora aqui chegando perto. A leste, depois do portão, há bichos para caçar; ao norte fica o portal da Caverna.';
+    if (s.modo === 'vila') return 'Converse com quem mora aqui chegando perto. A Dona Amora tem missões. A leste, depois do portão, há bichos para caçar; ao norte fica o portal da Caverna.';
     if (s.modo === 'salao') return 'Escolha um portal andando até ele: verde é fácil, amarelo é médio, vermelho é difícil. Quanto mais difícil, mais XP e melhores os prêmios.';
     if (s.modo === 'circuito') return `Atravesse as salas até o fundo da caverna e derrote o ${MONSTROS[s.chefe.monstro.tipo].nome}. O que você ganhar no caminho já fica salvo.`;
     if (s.chefe) return `${MONSTROS[s.chefe.monstro.tipo].nome} apareceu em: ${s.andares[s.chefe.andar].nome}. Vença o chefe para passar de fase!`;
@@ -725,6 +764,10 @@ globalThis.RegrasArena = (() => {
       h.xp += Math.round(MONSTROS[m.tipo].sp * (dif?.xp ?? 1));
       const ouro = Math.max(1, Math.round(MONSTROS[m.tipo].ouro * (dif?.xp ?? 1) * (0.7 + Math.random() * 0.6)));
       h.ouro += ouro;
+      if (h.missaoAtiva && m.tipo === missaoAtual(h).alvo && !missaoCumprida(h)) {
+        h.missaoFeitos++;
+        if (missaoCumprida(h)) eventos.push({ tipo: 'quest', texto: '📜 Missão cumprida! Volte à Dona Amora para receber o prêmio.' });
+      }
       eventos.push({ tipo: 'ouro', x: m.x, y: m.y, valor: ouro });
       if (MONSTROS[m.tipo].guardiao) premiar(s, m, eventos);
       if (MONSTROS[m.tipo].chefe) {   // o prêmio do chefe vai direto para a mochila
@@ -734,12 +777,7 @@ globalThis.RegrasArena = (() => {
       if (Math.random() < (CHANCE_DROP[m.tipo] ?? 0)) s.drops.push({ id: sortearItem(nivelDe(h.xp)), andar: s.andar, x: m.x, y: m.y, ate: s.t + PRAZO_ITEM });
       if (m.casa) s.renascer.push({ tipo: m.tipo, casa: m.casa, quando: s.t + RENASCE_EM });
     }
-    if (nivelDe(h.xp) > antesNivel) {   // subiu de nível: enche a vida e a mana
-      const max = maximos(h);
-      h.hp = max.hp;
-      h.mp = max.mp;
-      eventos.push({ tipo: 'nivel', nivel: nivelDe(h.xp) });
-    }
+    subiu(s, antesNivel, eventos);
     if (!s.monstros.some(m => m.id === h.alvo)) h.alvo = null;
     if (s.modo === 'fase' && !s.fim && !s.chefe && !s.quest && s.abates >= s.meta) eventos.push(chamarChefe(s));
     return eventos;
@@ -790,5 +828,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h[atributo] - antes) }];
   }
 
-  return { POCOES, MAX_POCOES, comprar, vender, sobrando, precoDeVenda, beber, NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
+  return { MISSOES, missaoAtual, missaoCumprida, aceitarMissao, receberMissao, POCOES, MAX_POCOES, comprar, vender, sobrando, precoDeVenda, beber, NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();

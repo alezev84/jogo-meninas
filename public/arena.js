@@ -129,6 +129,34 @@
     analogico.x = analogico.y = 0;
     $('arn-npc').showModal();
   }
+  // A conversa sobre a missão troca as opções por uma só ação: aceitar ou receber
+  function falarDaMissao(agradecimento = '') {
+    const h = s.heroi, m = R.missaoAtual(h), premio = `${m.ouro} de ouro e ${m.xp} XP${m.premioItem ? ', mais um equipamento' : ''}`;
+    const acao = !h.missaoAtiva ? ['aceitar', '✅ Aceitar missão'] : R.missaoCumprida(h) ? ['receber', '🎁 Receber prêmio'] : null;
+    escrever('arn-npc-fala', agradecimento + (!h.missaoAtiva ? `${m.pedido} Derrote ${m.n} × ${m.nome}. Pago ${premio}.`
+      : acao ? `Você conseguiu! Aqui está o combinado: ${premio}.` : `Ainda faltam ${m.n - h.missaoFeitos} × ${m.nome}. Vale ${premio}.`));
+    const botoes = [];
+    if (acao) {
+      const botao = el('button', { type: 'button', textContent: acao[1] });
+      botao.dataset.missao = acao[0];
+      botoes.push(botao);
+    }
+    $('arn-npc-opcoes').replaceChildren(...botoes);
+    (botoes[0] ?? $('arn-npc').querySelector('form[method=dialog] button')).focus();
+  }
+  function agirNaMissao(acao) {
+    if (acao === 'aceitar') {
+      R.aceitarMissao(s);
+      falarDaMissao('Combinado! ');
+    } else {
+      const eventos = R.receberMissao(s);
+      const ganhos = eventos.filter(e => e.tipo === 'quest').map(e => e.texto).join(' ');
+      reagir(eventos);
+      falarDaMissao(`Muito obrigada! ${ganhos ? `${ganhos} ` : ''}Tenho outro pedido. `);
+    }
+    guardar();
+    placar();
+  }
 
   /* ---------- loja do mercador (o jogo pausa enquanto ela está aberta) ---------- */
   function linhaDaLoja(desenho, nome, detalhe, texto, dados, desligado) {
@@ -207,6 +235,9 @@
       : q ? `🕯️ ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
       : `Chefe: ${s.abates}/${s.meta}`;
     escrever('arn-resto', `${meta} · SP ${h.sp} · 💰 ${h.ouro}`);
+    const m = h.missaoAtiva ? R.missaoAtual(h) : null;
+    $('arn-missao').classList.toggle('hidden', !m);
+    if (m) escrever('arn-missao', R.missaoCumprida(h) ? '📜 Missão cumprida! Volte à Dona Amora.' : `📜 ${m.nome} ${h.missaoFeitos}/${m.n}`);
     for (const [tipo, po] of Object.entries(R.POCOES)) {
       escrever(`arn-po-${tipo}`, `${po.icone} ${tipo === 'vida' ? 'Vida' : 'Mana'} ×${h[po.campo]}`);
       $(`arn-po-${tipo}`).disabled = Boolean(s.fim) || h[po.campo] < 1;
@@ -539,7 +570,8 @@
     andar.monstros.forEach(mo => monstro(mo, hr));
     s.npcs.forEach((n, k) => {
       PERSO.desenhar(ctx, PERSO.aleatorio(k * 7 + 3, [2, 7, 4][k]), { x: n.x, y: n.y, tam: 1, aro: ['#e8578b', '#f0a030', '#4aa8ff'][k] });
-      esdEtiqueta(ctx, n.x, n.y - 1.2, R.NPCS[n.id].nome);
+      const chama = n.id === 'admin' && (!hr.missaoAtiva || R.missaoCumprida(hr));
+      esdEtiqueta(ctx, n.x, n.y - 1.2, `${chama ? '❗ ' : ''}${R.NPCS[n.id].nome}`);
     });
     andar.monstros.filter(mo => R.MONSTROS[mo.tipo].guardiao).forEach(mo => esdEtiqueta(ctx, mo.x, mo.y - 1.6, R.MONSTROS[mo.tipo].nome));
 
@@ -622,9 +654,11 @@
   $('arn-npc-opcoes').addEventListener('click', e => {   // delegação
     const botao = e.target.closest('button');
     if (!botao) return;
+    if (botao.dataset.missao) return agirNaMissao(botao.dataset.missao);
     const opcao = R.NPCS[botao.dataset.npc].opcoes[botao.dataset.opcao];
     if (opcao.acao === 'treinar') { $('arn-npc').close(); telaMelhorias(); }
     else if (opcao.acao === 'comprar' || opcao.acao === 'vender') { $('arn-npc').close(); abrirLoja(opcao.acao); }
+    else if (opcao.acao === 'missao') falarDaMissao();
     else if (opcao.acao === 'renomear') {
         $('arn-nome-form').classList.remove('hidden');
         $('arn-nome').value = save.vila;
@@ -696,6 +730,7 @@
     nome: 'Arena (teste)', icone: '⚔️',
     ajuda: [
       'Vila: converse chegando perto das pessoas. Na vila não se luta e a vida se recupera. A leste há bichos que voltam depois de um tempo. Item no chão some em 10 minutos ou quando você sai do mapa.',
+      'A Dona Amora (com ❗) tem missões: aceite, cumpra e volte para receber ouro, XP e, às vezes, um equipamento.',
       'Cada bicho vencido dá ouro. Com o mercador Tião você compra poções (teclas 1 e 2 para usar) e vende equipamento sobrando.',
       'Caverna dos portais: escolha fácil, médio ou difícil, atravesse as salas e vença o chefe. Dá para repetir quantas vezes quiser.',
       'Derrotar monstros dá XP. Subir de nível deixa você mais forte e libera armas melhores.',
