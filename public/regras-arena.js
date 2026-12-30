@@ -18,9 +18,9 @@ globalThis.RegrasArena = (() => {
 
   /* A força dos bichos acompanha só o nível: arma e armadura boas fazem diferença de verdade */
   const DIFICULDADES = {
-    facil:   { nome: 'Fácil', forca: 0.75, xp: 0.8, cor: '#4ccf5f' },
-    medio:   { nome: 'Médio', forca: 1.15, xp: 1, cor: '#f2c72e' },
-    dificil: { nome: 'Difícil', forca: 1.6, xp: 1.6, cor: '#ff5d62' },
+    facil:   { nome: 'Fácil', forca: 0.75, xp: 0.8, cor: '#4ccf5f', raros: 'chefeFacil' },
+    medio:   { nome: 'Médio', forca: 1.15, xp: 1, cor: '#f2c72e', raros: 'chefeMedio' },
+    dificil: { nome: 'Difícil', forca: 1.6, xp: 1.6, cor: '#ff5d62', raros: 'chefeDificil' },
   };
 
   // Monstro novo: uma entrada aqui e, se quiser outro visual, um desenho em arena.js
@@ -102,14 +102,32 @@ globalThis.RegrasArena = (() => {
     if (vazio) { h[item.lugar] = id; h.hp += item.hp; }
     eventos.push({ tipo: 'quest', texto: `Você ganhou: ${item.nome}${vazio ? ' (já equipado)' : repetido ? ' (mais um na mochila)' : '. Veja na mochila'}!` });
   }
-  // O material acompanha o nível. premio: 0 = bicho comum; 1 a 3 = chefe (quanto maior, mais chance de item melhor)
-  const CHANCE_ACIMA = [0, 0, 0.3, 0.6];
-  function sortearItem(nivel, premio = 0, rand = Math.random) {
-    const max = MATERIAIS.filter(m => m.nivel <= nivel).length;
-    const n = !premio ? (rand() < 0.4 ? max : max - 1) : premio === 1 ? (rand() < 0.5 ? max : max - 1) : rand() < CHANCE_ACIMA[premio] ? max + 1 : max;
+  /* Raridade. Bronze, ferro e aço (1 a 3) caem de qualquer um e acompanham o nível. Ouro (4), rubi (5) e dragão (6)
+     só saem das fontes abaixo: chance por item recebido, e só a partir do nível do material. Ajuste de raridade é aqui. */
+  const MAIOR_COMUM = 3;
+  const RAROS = {
+    ogro:          { 4: 0.08 },
+    chefeFacil:    { 4: 0.12, 5: 0.01 },
+    chefeMedio:    { 4: 0.2, 5: 0.03 },
+    chefeDificil:  { 4: 0.3, 5: 0.07, 6: 0.02 },
+    chefeAventura: { 4: 0.2, 5: 0.03 },
+  };
+  // fonte: 'comum', 'missao', 'ogro' ou um chefe (ver RAROS)
+  function sortearItem(nivel, fonte = 'comum', rand = Math.random) {
+    const sorte = rand();
+    let n = 0, soma = 0;
+    for (const [material, chance] of Object.entries(RAROS[fonte] ?? {}).reverse()) {   // do mais raro para o menos
+      if (nivel < MATERIAIS[material - 1].nivel) continue;
+      soma += chance;
+      if (sorte < soma) { n = Number(material); break; }
+    }
+    if (!n) {
+      const max = Math.min(MAIOR_COMUM, MATERIAIS.filter(m => m.nivel <= nivel).length);
+      n = rand() < (fonte.startsWith('chefe') || fonte === 'missao' ? 0.6 : 0.4) ? max : max - 1;
+    }
     const lugar = LUGARES[Math.floor(rand() * LUGARES.length)];   // primeiro o lugar, para armas não dominarem os drops
     const tipos = Object.keys(ITENS).filter(k => ITENS[k].lugar === lugar);
-    return `${tipos[Math.floor(rand() * tipos.length)]}:${Math.max(1, Math.min(MATERIAIS.length, n))}`;
+    return `${tipos[Math.floor(rand() * tipos.length)]}:${Math.max(1, n)}`;
   }
   const PROGRESSO = { sp: 0, xp: 0, golpes: 0, pancadas: 0, ...Object.fromEntries(Object.keys(ATRIBUTOS).map(k => [k, 0])),
     ouro: 0, pocaoVida: 0, pocaoMana: 0, missoes: 0, missaoAtiva: 0, missaoFeitos: 0, itens: [ESPADA_INICIAL], arma: ESPADA_INICIAL, escudo: '', armadura: '' };   // itens: nunca alterar a lista no lugar
@@ -160,7 +178,7 @@ globalThis.RegrasArena = (() => {
     h.ouro += m.ouro;
     h.xp += m.xp;
     Object.assign(h, { missoes: h.missoes + 1, missaoAtiva: 0, missaoFeitos: 0 });
-    if (m.premioItem) ganharItem(s, sortearItem(nivelDe(h.xp), 2), eventos);
+    if (m.premioItem) ganharItem(s, sortearItem(nivelDe(h.xp), 'missao'), eventos);
     subiu(s, antes, eventos);
     return eventos;
   }
@@ -772,9 +790,9 @@ globalThis.RegrasArena = (() => {
       if (MONSTROS[m.tipo].guardiao) premiar(s, m, eventos);
       if (MONSTROS[m.tipo].chefe) {   // o prêmio do chefe vai direto para a mochila
         s.fim = 'vitoria';
-        ganharItem(s, sortearItem(nivelDe(h.xp), s.dif ? Object.keys(DIFICULDADES).indexOf(s.dif) + 1 : 3), eventos);
+        ganharItem(s, sortearItem(nivelDe(h.xp), s.dif ? DIFICULDADES[s.dif].raros : 'chefeAventura'), eventos);
       } else s.abates++;
-      if (Math.random() < (CHANCE_DROP[m.tipo] ?? 0)) s.drops.push({ id: sortearItem(nivelDe(h.xp)), andar: s.andar, x: m.x, y: m.y, ate: s.t + PRAZO_ITEM });
+      if (Math.random() < (CHANCE_DROP[m.tipo] ?? 0)) s.drops.push({ id: sortearItem(nivelDe(h.xp), m.tipo), andar: s.andar, x: m.x, y: m.y, ate: s.t + PRAZO_ITEM });
       if (m.casa) s.renascer.push({ tipo: m.tipo, casa: m.casa, quando: s.t + RENASCE_EM });
     }
     subiu(s, antesNivel, eventos);
@@ -828,5 +846,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h[atributo] - antes) }];
   }
 
-  return { MISSOES, missaoAtual, missaoCumprida, aceitarMissao, receberMissao, POCOES, MAX_POCOES, comprar, vender, sobrando, precoDeVenda, beber, NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
+  return { sortearItem, MISSOES, missaoAtual, missaoCumprida, aceitarMissao, receberMissao, POCOES, MAX_POCOES, comprar, vender, sobrando, precoDeVenda, beber, NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();
