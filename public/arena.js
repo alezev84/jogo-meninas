@@ -13,10 +13,10 @@
   function carregar() {   // sempre validado
     const d = Dados.ler(CHAVE) ?? {};
     const n = (v, min) => (Number.isFinite(v) && v >= min ? Math.floor(v) : min);
-    return { recorde: n(d.fase, 0), ajuda: d.ajuda === true, fase: n(d.jogo?.fase, 1), progresso: R.validar(d.jogo), vila: limparNome(d.vila) };
+    return { recorde: n(d.fase, 0), ajuda: d.ajuda === true, som: d.som !== false, fase: n(d.jogo?.fase, 1), progresso: R.validar(d.jogo), vila: limparNome(d.vila) };
   }
   function salvar() {
-    const ok = Dados.gravar(CHAVE, { fase: save.recorde, ajuda: save.ajuda, vila: save.vila, jogo: { fase: save.fase, ...save.progresso } });
+    const ok = Dados.gravar(CHAVE, { fase: save.recorde, ajuda: save.ajuda, som: save.som, vila: save.vila, jogo: { fase: save.fase, ...save.progresso } });
     if (!ok) avisar('Atenção: não consegui salvar neste aparelho.');
   }
   // XP, SP e itens ficam salvos mesmo se o cavaleiro cair ou sair no meio
@@ -25,7 +25,42 @@
     save.progresso = R.progressoDe(s);
     salvar();
   }
-  const novoPersonagem = () => ({ recorde: save.recorde, ajuda: save.ajuda, vila: save.vila, fase: 1, progresso: { ...R.PROGRESSO } });
+  const novoPersonagem = () => ({ recorde: save.recorde, ajuda: save.ajuda, som: save.som, vila: save.vila, fase: 1, progresso: { ...R.PROGRESSO } });
+
+  /* ---------- sons: criados na hora pelo navegador, sem arquivos ---------- */
+  const SONS = {   // [onda, frequência inicial, final, duração, volume]
+    golpe: ['square', 220, 90, 0.08, 0.05], apanhou: ['sawtooth', 140, 60, 0.15, 0.07], ouro: ['sine', 1200, 1800, 0.12, 0.06],
+    curou: ['sine', 500, 900, 0.25, 0.06], nivel: ['triangle', 440, 1320, 0.5, 0.1], rugido: ['sawtooth', 110, 45, 0.6, 0.07],
+  };
+  let audio = null;
+  function tocar(nome) {
+    if (!save?.som) return;
+    try {
+      audio ??= new AudioContext();
+      if (audio.state === 'suspended') audio.resume();
+      const [onda, de, ate, dura, volume] = SONS[nome], agora = audio.currentTime;
+      const fonte = audio.createOscillator(), ganho = audio.createGain();
+      fonte.type = onda;
+      fonte.frequency.setValueAtTime(de, agora);
+      fonte.frequency.exponentialRampToValueAtTime(ate, agora + dura);
+      ganho.gain.setValueAtTime(volume, agora);
+      ganho.gain.exponentialRampToValueAtTime(0.001, agora + dura);
+      fonte.connect(ganho).connect(audio.destination);
+      fonte.start(agora);
+      fonte.stop(agora + dura);
+    } catch (erro) {
+      console.warn('Arena: sem som', erro);   // o jogo segue mudo
+      save.som = false;
+    }
+  }
+  const SOM_DO_EVENTO = { acertou: 'golpe', apanhou: 'apanhou', ouro: 'ouro', curou: 'curou', nivel: 'nivel' };
+  const tocarEventos = eventos => new Set(eventos.map(e => SOM_DO_EVENTO[e.tipo]).filter(Boolean)).forEach(tocar);
+  function mostrarSom() {
+    document.querySelectorAll('.arn-som').forEach(b => {
+      b.textContent = `${save.som ? '🔊' : '🔇'} Som: ${save.som ? 'ligado' : 'desligado'}`;
+      b.setAttribute('aria-pressed', String(save.som));
+    });
+  }
 
   /* ---------- mochila: aberta no acampamento ou no meio da fase (o jogo pausa) ---------- */
   const SVG = 'http://www.w3.org/2000/svg';
@@ -88,6 +123,7 @@
     escrever('arn-novo', '🗑️ Novo personagem');
     $('arn-novo').classList.toggle('hidden', !tem);
     mostrarSeta();
+    mostrarSom();
     nomearBotoes();
     mostrar('inicio');
   }
@@ -231,6 +267,7 @@
     const q = s.quest, nivel = R.nivelDe(h.xp);
     const meta = s.modo === 'vila' ? (s.seguro ? '🛖 Vila (segura)' : '⚔️ Campo de caça')
       : s.modo === 'salao' ? 'Escolha um portal'
+      : s.modo === 'mina' ? `⛏️ Bichos: ${s.monstros.length}`
       : s.chefe ? (s.modo === 'circuito' ? `Bichos: ${s.monstros.length}` : '👑 Derrote o chefe')
       : q ? `🕯️ ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
       : `Chefe: ${s.abates}/${s.meta}`;
@@ -261,6 +298,7 @@
     try {
       s = onde === 'fase' ? R.criarFase(save.fase, save.progresso)
         : onde === 'vila' ? R.criarVila(save.progresso, chegada ?? (deOndeVim === 'salao' ? 'caverna' : 'inicio'))
+        : onde === 'mina' ? R.criarMina(save.progresso)
         : onde === 'salao' ? R.criarSalao(save.progresso) : R.criarCircuito(onde, save.progresso);
       sprite = PERSO.sprite(PERSO.vestir(PERSO.meuLook(), 3, 4));   // o seu avatar, de azul
     } catch (erro) {
@@ -279,6 +317,7 @@
     avisar('');
     $('arn-dica').classList.toggle('hidden', s.modo === 'vila');
     if (s.modo === 'vila') avisar(`${save.vila}: chegue perto das pessoas para conversar.`);
+    else if (s.modo === 'mina') abrirPergaminho('A velha mina', R.dica(s));
     else if (s.modo === 'salao') abrirPergaminho('Caverna dos portais', R.dica(s));
     else if (s.modo === 'circuito') abrirPergaminho(`Circuito ${R.DIFICULDADES[s.dif].nome.toLowerCase()}`, R.dica(s));
     else if (s.quest) abrirPergaminho(`Fase ${s.fase}: missão`, 'Algo estranho aconteceu nesta floresta. Há um pergaminho no chão, logo acima de você: passe por cima para ler.');
@@ -296,14 +335,15 @@
     guardar();
     avisar(venceu ? `🏆 ${naFase ? `Fase ${s.fase} limpa` : `Circuito ${R.DIFICULDADES[s.dif].nome.toLowerCase()} vencido`}! SP: ${s.heroi.sp}. ${premio}`
       : `Você caiu. O que ganhou está salvo. Tente de novo!`);
-    escrever('arn-seguir', s.modo === 'vila' ? 'Voltar à vila 🛖' : !naFase ? 'Voltar aos portais 🌀' : venceu ? 'Gastar pontos ➡️' : `Tentar a fase ${s.fase} de novo`);
+    escrever('arn-seguir', s.modo === 'vila' || s.modo === 'mina' ? 'Voltar à vila 🛖' : !naFase ? 'Voltar aos portais 🌀' : venceu ? 'Gastar pontos ➡️' : `Tentar a fase ${s.fase} de novo`);
     $('arn-seguir').classList.remove('hidden');
   }
 
   function reagir(eventos) {
     const portal = eventos.find(e => e.tipo === 'portal');
-    if (portal) return comecar(portal.onde);
-    if (eventos.some(e => e.tipo === 'nivel' || e.tipo === 'quest')) guardar();
+    if (portal) return comecar(portal.onde, portal.chegada);
+    if (eventos.some(e => ['nivel', 'quest', 'andar'].includes(e.tipo))) guardar();
+    tocarEventos(eventos);
     for (const e of eventos) {
       if (e.tipo === 'longe') avisar('Chegue mais perto para usar o especial.');
       else if (e.tipo === 'cheio') avisar(`Sua ${e.nome} já está cheia.`);
@@ -312,7 +352,7 @@
       else if (e.tipo === 'quest') avisar(e.texto);
       else if (e.tipo === 'npc') conversar(e.id);
       else if (e.tipo === 'pergaminho') abrirPergaminho(e.titulo, e.texto);
-      else if (e.tipo === 'andar') avisar(`Você chegou em: ${e.nome}.`);
+      else if (e.tipo === 'andar') avisar(`Você chegou em: ${e.nome}.${e.nivel ? ` Nível sugerido: ${e.nivel}.` : ''}`);
       else if (e.tipo === 'chefe') avisar(`👑 ${e.nome} apareceu em: ${e.andar}!`);
       else if (e.tipo === 'nivel') avisar(`⭐ Você subiu para o nível ${e.nivel}! Vida e mana cheias.`);
       else if (e.tipo === 'skill') avisar(`${e.nome === 'Espada' ? 'Luta' : e.nome} subiu para ${e.nivel}!`);
@@ -453,6 +493,7 @@
       const longe = m => Math.hypot(m.x - hr.x, m.y - hr.y);
       const perto = s.monstros.filter(m => fora(m) && longe(m) < (grande(m) ? 18 : 9)).sort((a, b) => grande(b) - grande(a) || longe(a) - longe(b));
       rugido = perto.length ? { monstro: perto[0], ate: s.t + 1.6 } : null;
+      if (rugido && grande(rugido.monstro)) tocar('rugido');
     }
     if (!rugido || rugido.ate < s.t || !s.monstros.includes(rugido.monstro)) return;
     const m = rugido.monstro, alto = grande(m);
@@ -562,7 +603,7 @@
     s.caminhos.forEach(([x, y, larg, alt]) => quadrado(x, y, larg, alt, '#d8b878aa'));
     andar.escadas.forEach(e => escada(e, s.andares[e.para].nome));
     quest();
-    s.portais.forEach(portal);
+    s.portais.filter(p => (p.andar ?? s.andar) === s.andar).forEach(portal);
     s.drops.filter(d => d.andar === s.andar).forEach(d => {
       brilho(d.x, d.y);
       desenharIcone(R.lerItem(d.id), d.x, d.y, 0.76);
@@ -649,7 +690,7 @@
     if (m) { R.selecionar(s, m.id); placar(); }
   });
 
-  $('arn-seguir').addEventListener('click', () => (s.modo === 'vila' ? comecar('vila', 'inicio') : s.modo !== 'fase' ? comecar('salao') : s.fim === 'vitoria' ? telaMelhorias() : comecar()));
+  $('arn-seguir').addEventListener('click', () => (s.modo === 'vila' || s.modo === 'mina' ? comecar('vila', 'inicio') : s.modo !== 'fase' ? comecar('salao') : s.fim === 'vitoria' ? telaMelhorias() : comecar()));
   document.querySelectorAll('.arn-vila').forEach(b => b.addEventListener('click', () => comecar('vila', 'inicio')));
   $('arn-npc-opcoes').addEventListener('click', e => {   // delegação
     const botao = e.target.closest('button');
@@ -688,6 +729,12 @@
     save.ajuda = !save.ajuda;
     salvar();
     mostrarSeta();
+  }));
+  document.querySelectorAll('.arn-som').forEach(b => b.addEventListener('click', () => {
+    save.som = !save.som;
+    salvar();
+    mostrarSom();
+    tocar('ouro');
   }));
   document.querySelectorAll('.arn-mochila-abrir').forEach(b => b.addEventListener('click', abrirMochila));
   $('arn-itens').addEventListener('click', e => {   // delegação
@@ -731,6 +778,7 @@
     ajuda: [
       'Vila: converse chegando perto das pessoas. Na vila não se luta e a vida se recupera. A leste há bichos que voltam depois de um tempo. Item no chão some em 10 minutos ou quando você sai do mapa.',
       'A Dona Amora (com ❗) tem missões: aceite, cumpra e volte para receber ouro, XP e, às vezes, um equipamento.',
+      'Mina (perto do portão da vila): seis andares, cada um mais difícil e com mais XP e ouro. Para sair, volte à entrada do primeiro andar.',
       'Cada bicho vencido dá ouro. Com o mercador Tião você compra poções (teclas 1 e 2 para usar) e vende equipamento sobrando.',
       'Caverna dos portais: escolha fácil, médio ou difícil, atravesse as salas e vença o chefe. Dá para repetir quantas vezes quiser.',
       'Derrotar monstros dá XP. Subir de nível deixa você mais forte e libera armas melhores.',
