@@ -415,6 +415,19 @@
     },
   };
 
+  /* Sprites: Tiny Dungeon, de Kenney (CC0). Folha de 12 colunas, 16x16. Enquanto não carrega (ou se falhar), vale o desenho em código */
+  const folha = new Image();
+  folha.onerror = () => console.warn('Arena: não carregou os sprites; usando os desenhos simples.');
+  folha.src = 'img/tiny-dungeon.png';
+  const VOADORES = new Set(['morcego', 'fantasma']);
+  function figura(tipo, t) {
+    if (!folha.complete || !folha.naturalWidth) return (DESENHOS[tipo.desenho] ?? DESENHOS.gosma)(t);
+    const sobe = reduzMovimento.matches ? 0 : Math.sin(t * (VOADORES.has(tipo.desenho) ? 6 : 3)) * (VOADORES.has(tipo.desenho) ? 0.09 : 0.02);
+    ctx.imageSmoothingEnabled = false;   // pixel art sem borrão
+    ctx.drawImage(folha, (tipo.quadro % 12) * 16, Math.floor(tipo.quadro / 12) * 16, 16, 16, -0.55, -0.6 + sobe, 1.1, 1.1);
+    ctx.imageSmoothingEnabled = true;
+  }
+
   // Cores de cada andar (os desenhos são os do esconde-esconde; aqui só muda a paleta)
   const TEMAS = {
     floresta: { chao: '#8fbf6a', chao2: '#87b763' },
@@ -483,7 +496,7 @@
   }
 
   /* Bicho por perto, mas fora da tela: o barulho aparece na borda, do lado de onde vem (como no Tibia) */
-  const BARULHOS = { gosma: 'blub…', morcego: 'iiik!', ogro: 'grrr…' };
+  const BARULHOS = { gosma: 'blub…', morcego: 'iiik!', ogro: 'grrr…', rato: 'squik!', aranha: 'tsss…', fantasma: 'uuuh…', cultista: 'hmmm…' };
   function barulho(camX, camY, T, w, h) {
     const hr = s.heroi, grande = m => R.MONSTROS[m.tipo].tam > 1.4;
     const escondido = m => { const t = E.tetoEm(s.mapa, m.x, m.y); return t && t !== E.tetoEm(s.mapa, hr.x, hr.y); };
@@ -575,7 +588,7 @@
     ctx.translate(mo.x, mo.y);
     ctx.scale(tipo.tam, tipo.tam);
     if (mo.feridoAte > s.t) ctx.globalAlpha = 0.5;
-    DESENHOS[tipo.desenho](s.t + mo.id);
+    figura(tipo, s.t + mo.id);
     if (tipo.chefe) {   // coroa
       ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(-0.2, -0.42); ctx.lineTo(-0.2, -0.68); ctx.lineTo(-0.08, -0.54); ctx.lineTo(0, -0.72); ctx.lineTo(0.08, -0.54); ctx.lineTo(0.2, -0.68); ctx.lineTo(0.2, -0.42); ctx.closePath(); ctx.fill();
     }

@@ -25,16 +25,20 @@ globalThis.RegrasArena = (() => {
 
   // Monstro novo: uma entrada aqui e, se quiser outro visual, um desenho em arena.js
   const MONSTROS = {
-    gosma:   { nome: 'Gosma',   desenho: 'gosma',   hp: 50,  dano: 7,  vel: 2.0, faro: 5.5, alcance: 1.05, recarga: 1.8, aviso: 0.5, sp: 10, ouro: 3, tam: 0.85 },
-    morcego: { nome: 'Morcego', desenho: 'morcego', hp: 100, dano: 12, vel: 2.4, faro: 7,   alcance: 1.15, recarga: 1.7, aviso: 0.6, sp: 20, ouro: 5, tam: 1.0 },
-    ogro:    { nome: 'Ogro',    desenho: 'ogro',    hp: 190, dano: 22, vel: 1.7, faro: 7.5, alcance: 1.35, recarga: 2.2, aviso: 0.9, sp: 45, ouro: 12, tam: 1.35 },
-    reiGosma:  { nome: 'Rei Gosma', desenho: 'gosma',   chefe: true, hp: 420, dano: 20, vel: 1.6, faro: 9, alcance: 1.8, recarga: 2.4, aviso: 1.0, sp: 100, ouro: 40, tam: 1.9 },
-    morcegao:  { nome: 'Morcegão',  desenho: 'morcego', chefe: true, hp: 380, dano: 18, vel: 2.5, faro: 9, alcance: 1.7, recarga: 1.9, aviso: 0.8, sp: 120, ouro: 50, tam: 1.8 },
-    chefeOgro: { nome: 'Chefe Ogro', desenho: 'ogro',   chefe: true, hp: 560, dano: 32, vel: 1.5, faro: 9, alcance: 2.0, recarga: 2.8, aviso: 1.2, sp: 150, ouro: 70, tam: 2.0 },
+    gosma:   { nome: 'Gosma',   desenho: 'gosma', quadro: 108,   hp: 50,  dano: 7,  vel: 2.0, faro: 5.5, alcance: 1.05, recarga: 1.8, aviso: 0.5, sp: 10, ouro: 3, tam: 0.85 },
+    morcego: { nome: 'Morcego', desenho: 'morcego', quadro: 120, hp: 100, dano: 12, vel: 2.4, faro: 7,   alcance: 1.15, recarga: 1.7, aviso: 0.6, sp: 20, ouro: 5, tam: 1.0 },
+    ogro:    { nome: 'Ogro',    desenho: 'ogro', quadro: 109,    hp: 190, dano: 22, vel: 1.7, faro: 7.5, alcance: 1.35, recarga: 2.2, aviso: 0.9, sp: 45, ouro: 12, tam: 1.35 },
+    rato:     { nome: 'Rato',      desenho: 'rato',     quadro: 123, hp: 70,  dano: 9,  vel: 2.7, faro: 6,   alcance: 1.05, recarga: 1.5, aviso: 0.45, sp: 14, ouro: 4,  tam: 0.85 },
+    aranha:   { nome: 'Aranha',    desenho: 'aranha',   quadro: 122, hp: 140, dano: 17, vel: 2.5, faro: 7,   alcance: 1.15, recarga: 1.7, aviso: 0.55, sp: 32, ouro: 8,  tam: 1.1 },
+    fantasma: { nome: 'Fantasma',  desenho: 'fantasma', quadro: 121, hp: 170, dano: 24, vel: 2.2, faro: 7.5, alcance: 1.25, recarga: 1.9, aviso: 0.7,  sp: 55, ouro: 14, tam: 1.15 },
+    cultista: { nome: 'Cultista',  desenho: 'cultista', quadro: 111, hp: 240, dano: 30, vel: 1.9, faro: 8,   alcance: 1.35, recarga: 2.1, aviso: 0.85, sp: 80, ouro: 20, tam: 1.3 },
+    reiGosma:  { nome: 'Rei Gosma', desenho: 'gosma', quadro: 108,   chefe: true, hp: 420, dano: 20, vel: 1.6, faro: 9, alcance: 1.8, recarga: 2.4, aviso: 1.0, sp: 100, ouro: 40, tam: 1.9 },
+    morcegao:  { nome: 'Morcegão',  desenho: 'morcego', quadro: 120, chefe: true, hp: 380, dano: 18, vel: 2.5, faro: 9, alcance: 1.7, recarga: 1.9, aviso: 0.8, sp: 120, ouro: 50, tam: 1.8 },
+    chefeOgro: { nome: 'Chefe Ogro', desenho: 'ogro', quadro: 109,   chefe: true, hp: 560, dano: 32, vel: 1.5, faro: 9, alcance: 2.0, recarga: 2.8, aviso: 1.2, sp: 150, ouro: 70, tam: 2.0 },
     // guardiões da quest: "premio" é o castiçal (1 ou 2) ou a chave do baú
-    ogroVermelho:   { nome: 'Ogro Vermelho',  desenho: 'ogro',    guardiao: true, premio: 1,       hp: 260, dano: 22, vel: 1.6, faro: 7, alcance: 1.6, recarga: 2.4, aviso: 0.9, sp: 80, ouro: 25, tam: 1.6 },
-    morcegoGigante: { nome: 'Morcego Gigante', desenho: 'morcego', guardiao: true, premio: 2,       hp: 230, dano: 18, vel: 2.4, faro: 7, alcance: 1.5, recarga: 1.9, aviso: 0.7, sp: 80, ouro: 25, tam: 1.7 },
-    gosmaGigante:   { nome: 'Gosma Gigante',  desenho: 'gosma',   guardiao: true, premio: 'chave', hp: 250, dano: 18, vel: 1.6, faro: 6, alcance: 1.5, recarga: 2.2, aviso: 0.8, sp: 80, ouro: 25, tam: 1.7 },
+    ogroVermelho:   { nome: 'Ogro Vermelho',  desenho: 'ogro', quadro: 110,    guardiao: true, premio: 1,       hp: 260, dano: 22, vel: 1.6, faro: 7, alcance: 1.6, recarga: 2.4, aviso: 0.9, sp: 80, ouro: 25, tam: 1.6 },
+    morcegoGigante: { nome: 'Morcego Gigante', desenho: 'morcego', quadro: 120, guardiao: true, premio: 2,       hp: 230, dano: 18, vel: 2.4, faro: 7, alcance: 1.5, recarga: 1.9, aviso: 0.7, sp: 80, ouro: 25, tam: 1.7 },
+    gosmaGigante:   { nome: 'Gosma Gigante',  desenho: 'gosma', quadro: 108,   guardiao: true, premio: 'chave', hp: 250, dano: 18, vel: 1.6, faro: 6, alcance: 1.5, recarga: 2.2, aviso: 0.8, sp: 80, ouro: 25, tam: 1.7 },
   };
   const CHEFES = ['reiGosma', 'morcegao', 'chefeOgro'];
   const ehQuest = fase => fase % 3 === 0;
@@ -71,7 +75,7 @@ globalThis.RegrasArena = (() => {
   };
   const LUGARES = ['arma', 'escudo', 'armadura'];
   const ESPADA_INICIAL = 'espada:1';
-  const CHANCE_DROP = { gosma: 0.08, morcego: 0.15, ogro: 0.35 };
+  const CHANCE_DROP = { gosma: 0.08, morcego: 0.15, ogro: 0.35, rato: 0.1, aranha: 0.2, fantasma: 0.25, cultista: 0.35 };
   function lerItem(id) {
     const [tipo, n] = String(id).split(':'), material = MATERIAIS[n - 1];
     if (!Object.hasOwn(ITENS, tipo) || !material) return null;
@@ -420,11 +424,11 @@ globalThis.RegrasArena = (() => {
      então ficar mais forte abre os andares de baixo. Ajuste de quantidade, força e XP é nesta tabela. ---------- */
   const MINA = [   // nivel = sugerido; forca multiplica vida e dano; premio multiplica XP e ouro
     { nivel: 1,  forca: 0.8, premio: 1,   bichos: { gosma: 10 } },
-    { nivel: 3,  forca: 1.2, premio: 1.3, bichos: { morcego: 12, gosma: 8 } },
-    { nivel: 5,  forca: 1.6, premio: 1.7, bichos: { morcego: 35 } },
-    { nivel: 8,  forca: 2.1, premio: 2.2, bichos: { ogro: 10, morcego: 25 } },
-    { nivel: 11, forca: 2.6, premio: 3,   bichos: { ogro: 25, morcego: 10 } },
-    { nivel: 14, forca: 3,   premio: 4,   bichos: { reiGosma: 2, morcegao: 2, chefeOgro: 1, ogro: 15 } },
+    { nivel: 3,  forca: 1.2, premio: 1.3, bichos: { morcego: 12, gosma: 4, rato: 4 } },
+    { nivel: 5,  forca: 1.6, premio: 1.7, bichos: { morcego: 25, aranha: 10 } },
+    { nivel: 8,  forca: 2.1, premio: 2.2, bichos: { ogro: 10, morcego: 15, aranha: 10 } },
+    { nivel: 11, forca: 2.6, premio: 3,   bichos: { ogro: 17, fantasma: 8, morcego: 10 } },
+    { nivel: 14, forca: 3,   premio: 4,   bichos: { reiGosma: 2, morcegao: 2, chefeOgro: 1, ogro: 9, cultista: 6 } },
   ];
   const RENASCE_NA_MINA = 45, CHEFE_RENASCE = 300;
 
