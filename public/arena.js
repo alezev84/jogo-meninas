@@ -261,10 +261,10 @@
     if (s) naAventura = s.modo === 'fase';   // só quem veio da Aventura segue direto para ela
     parar();
     $('arn-ir').classList.toggle('hidden', !naAventura);
-    const p = save.progresso, limite = R.teto(R.nivelDe(p.xp));
-    escrever('arn-sp', `Você tem ${p.sp} SP. Teto de cada melhoria agora: nível ${limite}.`);
+    const p = save.progresso, nivel = R.nivelDe(p.xp);
+    escrever('arn-sp', `Você tem ${p.sp} SP. Cada melhoria vai até o seu nível (${nivel}); depois do 10º ponto, fica mais cara.`);
     $('arn-lista').replaceChildren(...Object.entries(R.ATRIBUTOS).map(([id, a]) => {
-      const cheio = p[id] >= limite;
+      const cheio = R.noTeto(p, id);
       const botao = el('button', { type: 'button', disabled: !R.melhorar(p, id), textContent: cheio ? 'Máximo' : `+ ${R.custo(p[id])} SP` });
       botao.dataset.atributo = id;
       botao.setAttribute('aria-label', cheio ? `${a.nome} no máximo` : `Melhorar ${a.nome} por ${R.custo(p[id])} SP`);

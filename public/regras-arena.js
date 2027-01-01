@@ -54,11 +54,11 @@ globalThis.RegrasArena = (() => {
     mana:    { nome: 'Mana', icone: '💧', efeito: '+8 de mana' },
     forca:   { nome: 'Força', icone: '💪', efeito: '+2 de dano' },
     defesa:  { nome: 'Defesa', icone: '🛡️', efeito: '-1 no dano recebido' },
-    critico: { nome: 'Crítico', icone: '🎯', efeito: '+4% de chance de golpe crítico' },
-    carga:   { nome: 'Especial', icone: '💥', efeito: 'carrega mais rápido' },
+    critico: { nome: 'Crítico', icone: '🎯', efeito: '+4% de chance de golpe crítico', max: 12 },
+    carga:   { nome: 'Especial', icone: '💥', efeito: 'carrega mais rápido', max: 15 },
     esquiva: { nome: 'Esquiva', icone: '💨', efeito: '+0,5% de chance de o bicho errar' },
   };
-  const NIVEL_MAX = 10;
+  const NIVEL_MAX = 200, CARO_A_PARTIR_DE = 10, ACRESCIMO = 80;   // cada ponto acima do 10º encarece mais
 
   /* ---------- equipamentos ----------
      Um item é o texto "tipo:material" (ex.: "machado:3"). Item novo: uma entrada em ITENS e um ícone em icones-arena.js */
@@ -80,7 +80,7 @@ globalThis.RegrasArena = (() => {
   };
   const LUGARES = ['arma', 'escudo', 'armadura'];
   const ESPADA_INICIAL = 'espada:1';
-  const CHANCE_DROP = { gosma: 0.08, morcego: 0.15, ogro: 0.35, rato: 0.1, aranha: 0.2, fantasma: 0.25, cultista: 0.35 };
+  const CHANCE_DROP = { gosma: 0.08, morcego: 0.1, ogro: 0.35, rato: 0.1, aranha: 0.2, fantasma: 0.25, cultista: 0.35 };
   function lerItem(id) {
     const [tipo, n] = String(id).split(':'), material = MATERIAIS[n - 1];
     if (!Object.hasOwn(ITENS, tipo) || !material) return null;
@@ -113,7 +113,7 @@ globalThis.RegrasArena = (() => {
   }
   /* Raridade. Bronze, ferro e aço (1 a 3) caem de qualquer um e acompanham o nível. Ouro (4), rubi (5) e dragão (6)
      só saem das fontes abaixo: chance por item recebido, e só a partir do nível do material. Ajuste de raridade é aqui. */
-  const MAIOR_COMUM = 3;
+  const MAIOR_COMUM = 3, BICHOS_FRACOS = ['gosma', 'rato'];   // os fracos só vão até o ferro
   const RAROS = {
     ogro:          { 4: 0.08 },
     chefeFacil:    { 4: 0.12, 5: 0.01 },
@@ -132,8 +132,8 @@ globalThis.RegrasArena = (() => {
       if (sorte < soma) { n = Number(material); break; }
     }
     if (!n) {
-      const max = Math.min(MAIOR_COMUM, MATERIAIS.filter(m => m.nivel <= nivel).length);
-      n = rand() < (fonte.startsWith('chefe') || fonte === 'missao' ? 0.6 : 0.4) ? max : max - 1;
+      const max = Math.min(BICHOS_FRACOS.includes(fonte) ? 2 : MAIOR_COMUM, MATERIAIS.filter(m => m.nivel <= nivel).length);
+      n = rand() < (fonte.startsWith('chefe') || fonte === 'missao' ? 0.6 : 0.2) ? max : max - 1;
     }
     const lugar = LUGARES[Math.floor(rand() * LUGARES.length)];   // primeiro o lugar, para armas não dominarem os drops
     const tipos = Object.keys(ITENS).filter(k => ITENS[k].lugar === lugar);
@@ -203,21 +203,22 @@ globalThis.RegrasArena = (() => {
 
   // Skill por uso: cada nível pede mais prática que o anterior (nível 2 = 30 usos, 3 = 90, 4 = 180, 5 = 300…)
   const nivelSkill = usos => 1 + Math.floor((Math.sqrt(1 + (8 * usos) / 30) - 1) / 2);
-  const custo = nivel => 80 + 40 * nivel;
-  const teto = nivel => Math.min(NIVEL_MAX, nivel);
+  const custo = nivel => 80 + 40 * nivel + ACRESCIMO * Math.max(0, nivel - CARO_A_PARTIR_DE + 1);
+  const teto = (nivel, atributo) => Math.min(nivel, ATRIBUTOS[atributo]?.max ?? NIVEL_MAX);
+  const noTeto = (p, atributo) => p[atributo] >= teto(nivelDe(p.xp), atributo) || (atributo === 'esquiva' && chanceEsquiva(p) >= chanceEsquiva({ ...p, esquiva: NIVEL_MAX }));
   const maximos = p => {
     const n = nivelDe(p.xp) - 1;
     return { hp: HEROI.hp + 10 * n + 12 * p.vida + bonus(p, 'hp'), mp: HEROI.mp + 3 * n + 8 * p.mana, esp: HEROI.esp * cargasDoNivel(nivelDe(p.xp)) };
   };
   // Devolve o progresso novo, ou null se não puder comprar
   function melhorar(p, atributo) {
-    if (!Object.hasOwn(ATRIBUTOS, atributo) || p[atributo] >= teto(nivelDe(p.xp)) || p.sp < custo(p[atributo])) return null;
+    if (!Object.hasOwn(ATRIBUTOS, atributo) || noTeto(p, atributo) || p.sp < custo(p[atributo])) return null;
     return { ...p, sp: p.sp - custo(p[atributo]), [atributo]: p[atributo] + 1 };
   }
   // Progresso salvo pode estar velho ou mexido
   function validar(bruto) {
     const numeros = Object.entries(PROGRESSO).filter(([, v]) => typeof v === 'number').map(([k, padrao]) =>
-      [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? NIVEL_MAX : k.startsWith('pocao') ? MAX_POCOES : 1e6, Math.floor(bruto[k]))) : padrao]);
+      [k, Number.isFinite(bruto?.[k]) ? Math.max(padrao, Math.min(Object.hasOwn(ATRIBUTOS, k) ? ATRIBUTOS[k].max ?? NIVEL_MAX : k.startsWith('pocao') ? MAX_POCOES : 1e6, Math.floor(bruto[k]))) : padrao]);
     const antigo = bruto != null && !('xp' in bruto);   // salvo antes do nível e do bronze
     const novoId = id => (antigo && typeof id === 'string' ? id.replace(/:(\d)$/, (_, n) => `:${Number(n) + 1}`) : id);
     const itens = (Array.isArray(bruto?.itens) ? bruto.itens.map(novoId).filter(lerItem) : []).slice(0, 300);
@@ -913,5 +914,5 @@ globalThis.RegrasArena = (() => {
     return [{ tipo: 'curou', x: h.x, y: h.y, valor: Math.round(h[atributo] - antes) }];
   }
 
-  return { MINA, criarMina, sortearItem, MISSOES, missaoAtual, missaoCumprida, aceitarMissao, receberMissao, POCOES, MAX_POCOES, comprar, vender, sobrando, precoDeVenda, beber, NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
+  return { noTeto, MINA, criarMina, sortearItem, MISSOES, missaoAtual, missaoCumprida, aceitarMissao, receberMissao, POCOES, MAX_POCOES, comprar, vender, sobrando, precoDeVenda, beber, NPCS, criarVila, chanceEsquiva, DIFICULDADES, nivelDe, xpDoNivel, criarSalao, criarCircuito, ITENS, lerItem, equipar, recarga, ehQuest, HEROI, MONSTROS, ATRIBUTOS, PROGRESSO, nivelSkill, custo, teto, maximos, melhorar, validar, criarFase, atualizar, selecionar, proximoAlvo, especial, curar, objetivo, dica, progressoDe };
 })();
