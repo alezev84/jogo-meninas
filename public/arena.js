@@ -285,7 +285,7 @@
     const q = s.quest, nivel = R.nivelDe(h.xp);
     const meta = s.modo === 'vila' ? (s.seguro ? '🛖 Vila (segura)' : '⚔️ Campo de caça')
       : s.modo === 'salao' ? 'Escolha um portal'
-      : s.modo === 'mina' ? `⛏️ Bichos: ${s.monstros.length}`
+      : s.modo === 'mina' ? `⛏️ Bichos: ${s.monstros.length} · XP ${Math.round(100 * R.fatorXp(nivel, R.CACADAS[s.cacada].andares[s.andar].nivel))}%`
       : s.chefe ? (s.modo === 'circuito' ? `Bichos: ${s.monstros.length}` : '👑 Derrote o chefe')
       : q ? `🕯️ ${q.altares.filter(a => a.cheio).length}/3${q.mochila ? ` (+${q.mochila} na mochila)` : ''}${q.chave ? ' 🔑' : ''}`
       : `Chefe: ${s.abates}/${s.meta}`;
@@ -319,7 +319,7 @@
     try {
       s = onde === 'fase' ? R.criarFase(save.fase, save.progresso)
         : onde === 'vila' ? R.criarVila(save.progresso, chegada ?? (deOndeVim === 'salao' ? 'caverna' : 'inicio'))
-        : onde === 'mina' ? R.criarMina(save.progresso)
+        : Object.hasOwn(R.CACADAS, onde) ? R.criarMina(save.progresso, undefined, onde)
         : onde === 'salao' ? R.criarSalao(save.progresso) : R.criarCircuito(onde, save.progresso);
       sprite = PERSO.sprite(PERSO.vestir(PERSO.meuLook(), 3, 4));   // o seu avatar, de azul
     } catch (erro) {
@@ -338,7 +338,7 @@
     avisar('');
     $('arn-dica').classList.toggle('hidden', s.modo === 'vila');
     if (s.modo === 'vila') avisar(`${save.vila}: chegue perto das pessoas para conversar.`);
-    else if (s.modo === 'mina') abrirPergaminho('A velha mina', R.dica(s));
+    else if (s.modo === 'mina') abrirPergaminho(R.CACADAS[s.cacada].titulo, R.dica(s));
     else if (s.modo === 'salao') abrirPergaminho('Caverna dos portais', R.dica(s));
     else if (s.modo === 'circuito') abrirPergaminho(`Circuito ${R.DIFICULDADES[s.dif].nome.toLowerCase()}`, R.dica(s));
     else if (s.quest) abrirPergaminho(`Fase ${s.fase}: missão`, 'Algo estranho aconteceu nesta floresta. Há um pergaminho no chão, logo acima de você: passe por cima para ler.');
@@ -823,6 +823,7 @@
       'Vila: converse chegando perto das pessoas. Na vila não se luta e a vida se recupera. A leste há bichos que voltam depois de um tempo. Item no chão some em 10 minutos ou quando você sai do mapa.',
       'A Dona Amora (com ❗) tem missões: aceite, cumpra e volte para receber ouro, XP e, às vezes, um equipamento.',
       'Mina (perto do portão da vila): seis andares, cada um mais difícil e com mais XP e ouro. Para sair, volte à entrada do primeiro andar.',
+      'Profundezas (portal ao sul da vila): três andares para os níveis 20, 35 e 50. O XP rende menos acima do nível 25 e em andar fraco demais para você.',
       'O especial guarda mais cargas com o nível (2 no nível 10, 3 no 20, 4 no 30), com 1,5 segundo entre um e outro.',
       '⛶ Tela cheia: no celular, vire o aparelho. O botão ☰ abre a mochila e o resto do menu.',
       'Cada bicho vencido dá ouro. Com o mercador Tião você compra poções (teclas 1 e 2 para usar) e vende equipamento sobrando.',
