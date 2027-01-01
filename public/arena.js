@@ -111,7 +111,25 @@
     (botao.disabled ? $('arn-mochila').querySelector('form button') : botao).focus();
   }
 
+  /* ---------- tela cheia: a classe faz o leiaute; o navegador esconde as barras dele quando deixa (iPhone não deixa) ---------- */
+  const emTelaCheia = () => $('jogo-arena').classList.contains('arn-cheia');
+  async function telaCheia(ligar) {
+    if (ligar === emTelaCheia()) return;
+    $('jogo-arena').classList.toggle('arn-cheia', ligar);
+    $('jogo-arena').classList.remove('arn-com-menu');
+    escrever('arn-cheia', ligar ? '✖ Sair da tela cheia' : '⛶ Tela cheia');
+    $('arn-menu-abrir').setAttribute('aria-expanded', 'false');
+    try {
+      if (ligar) {
+        await document.documentElement.requestFullscreen?.();
+        await screen.orientation?.lock?.('landscape');
+      } else if (document.fullscreenElement) await document.exitFullscreen();
+    } catch (erro) {
+      console.info('Arena: o navegador não deixou usar tudo da tela cheia', erro);   // o leiaute cheio continua valendo
+    }
+  }
   function mostrar(qual) {
+    if (qual !== 'jogo') telaCheia(false);
     for (const nome of ['inicio', 'jogo', 'melhorias']) $(`arn-${nome}`).classList.toggle('hidden', nome !== qual);
   }
 
@@ -285,7 +303,10 @@
       $(`arn-${id}`).value = h[id];
       escrever(`arn-${id}-n`, String(Math.floor(h[id])));
     }
-    $('arn-especial').disabled = Boolean(s.fim) || h.esp < R.HEROI.esp;
+    const cargas = Math.floor(h.esp / R.HEROI.esp), cabem = max.esp / R.HEROI.esp;
+    if (cabem > 1) escrever('arn-esp-n', `${cargas}/${cabem}`);
+    escrever('arn-especial', cabem > 1 ? `💥 Especial ×${cargas}` : '💥 Especial');
+    $('arn-especial').disabled = Boolean(s.fim) || h.esp < R.HEROI.esp || h.pausaEspecial > 0;
     $('arn-curar').disabled = Boolean(s.fim) || h.mp < R.HEROI.custoCura;
     $('arn-atacar').disabled = Boolean(s.fim);
     escrever('arn-atacar', h.alvo === null ? '⚔️ Atacar' : '🔁 Trocar alvo');
@@ -604,10 +625,14 @@
     const w = tela.clientWidth, h = tela.clientHeight, dpr = window.devicePixelRatio || 1;
     if (!w || !h) return;
     if (tela.width !== Math.round(w * dpr) || tela.height !== Math.round(h * dpr)) { tela.width = Math.round(w * dpr); tela.height = Math.round(h * dpr); }
-    const T = w / CASAS_VISIVEIS, m = s.mapa, hr = s.heroi, andar = s.andares[s.andar];
+    // em tela cheia o zoom segue a área: aparecem umas 180 casas, deitado ou em pé
+    const T = emTelaCheia() ? Math.sqrt(w * h / 180) : w / CASAS_VISIVEIS, m = s.mapa, hr = s.heroi, andar = s.andares[s.andar];
     const limitar = (v, visivel, total) => Math.max(0, Math.min(total - visivel, v - visivel / 2));
     const camX = limitar(hr.x, w / T, m.w), camY = limitar(hr.y, h / T, m.h);
     camera = { camX, camY, T };
+    ctx.fillStyle = '#241d31';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillRect(0, 0, tela.width, tela.height);   // mapa menor que a tela não deixa rastro
     ctx.setTransform(dpr * T, 0, 0, dpr * T, -camX * dpr * T, -camY * dpr * T);
 
     const visiveis = [];
@@ -682,6 +707,12 @@
   document.addEventListener('keyup', e => teclas.delete(e.code));
   window.addEventListener('blur', () => teclas.clear());
 
+  $('arn-cheia').addEventListener('click', () => { telaCheia(!emTelaCheia()); tela.focus({ preventScroll: true }); });
+  $('arn-menu-abrir').addEventListener('click', () => {
+    $('arn-menu-abrir').setAttribute('aria-expanded', String($('jogo-arena').classList.toggle('arn-com-menu')));
+  });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) telaCheia(false); });   // saiu pelo Esc ou pelo botão voltar
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && emTelaCheia() && !document.querySelector('dialog[open]')) telaCheia(false); });
   esdCriarAnalogico($('arn-analogico'), v => { analogico.x = v.x; analogico.y = v.y; });   // mesmo analógico do esconde-esconde
 
   // pointerdown responde com o outro dedo no analógico; click com detail 0 é o teclado
@@ -792,6 +823,8 @@
       'Vila: converse chegando perto das pessoas. Na vila não se luta e a vida se recupera. A leste há bichos que voltam depois de um tempo. Item no chão some em 10 minutos ou quando você sai do mapa.',
       'A Dona Amora (com ❗) tem missões: aceite, cumpra e volte para receber ouro, XP e, às vezes, um equipamento.',
       'Mina (perto do portão da vila): seis andares, cada um mais difícil e com mais XP e ouro. Para sair, volte à entrada do primeiro andar.',
+      'O especial guarda mais cargas com o nível (2 no nível 10, 3 no 20, 4 no 30), com 1,5 segundo entre um e outro.',
+      '⛶ Tela cheia: no celular, vire o aparelho. O botão ☰ abre a mochila e o resto do menu.',
       'Cada bicho vencido dá ouro. Com o mercador Tião você compra poções (teclas 1 e 2 para usar) e vende equipamento sobrando.',
       'Caverna dos portais: escolha fácil, médio ou difícil, atravesse as salas e vença o chefe. Dá para repetir quantas vezes quiser.',
       'Derrotar monstros dá XP. Subir de nível deixa você mais forte e libera armas melhores.',

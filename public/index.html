@@ -481,13 +481,15 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
       <button type="button" class="arn-caverna">🌀 Caverna dos portais</button>
     </div>
     <div id="arn-jogo" class="pilha hidden">
-      <div class="placar"><p id="arn-fase"></p><p id="arn-resto"></p></div>
-      <p id="arn-skills"></p>
-      <p id="arn-missao" class="hidden" role="status"></p>
-      <div class="arn-barras">
-        <label>Vida <span id="arn-hp-n"></span><progress id="arn-hp" max="120" value="120"></progress></label>
-        <label>Mana <span id="arn-mp-n"></span><progress id="arn-mp" max="60" value="60"></progress></label>
-        <label>Especial <span id="arn-esp-n"></span><progress id="arn-esp" max="100" value="0"></progress></label>
+      <div id="arn-hud" class="pilha">
+        <div class="placar"><p id="arn-fase"></p><p id="arn-resto"></p></div>
+        <p id="arn-skills"></p>
+        <p id="arn-missao" class="hidden" role="status"></p>
+        <div class="arn-barras">
+          <label>Vida <span id="arn-hp-n"></span><progress id="arn-hp" max="120" value="120"></progress></label>
+          <label>Mana <span id="arn-mp-n"></span><progress id="arn-mp" max="60" value="60"></progress></label>
+          <label>Especial <span id="arn-esp-n"></span><progress id="arn-esp" max="100" value="0"></progress></label>
+        </div>
       </div>
       <canvas id="arn-tela" class="esd-tela" tabindex="0" role="img" aria-label="Arena vista de cima. Use as setas ou W A S D para andar e Espaço para atacar."></canvas>
       <div class="arn-controles">
@@ -502,11 +504,17 @@ button.naipe-carta:disabled{cursor:default;background:#e4e0ea}
       </div>
       <p id="arn-resultado" role="status"></p>
       <button type="button" id="arn-seguir" class="hidden"></button>
-      <button type="button" class="arn-mochila-abrir">🎒 Mochila</button>
-      <button type="button" id="arn-dica">📜 Ver objetivo</button>
-      <button type="button" class="arn-seta"></button>
-      <button type="button" class="arn-som"></button>
-      <button type="button" id="arn-acampar">🏕️ Sair e ir ao acampamento</button>
+      <div class="arn-botoes-tela">
+        <button type="button" id="arn-cheia">⛶ Tela cheia</button>
+        <button type="button" id="arn-menu-abrir" aria-expanded="false" aria-controls="arn-menu">☰ Menu</button>
+      </div>
+      <div id="arn-menu" class="pilha">
+        <button type="button" class="arn-mochila-abrir">🎒 Mochila</button>
+        <button type="button" id="arn-dica">📜 Ver objetivo</button>
+        <button type="button" class="arn-seta"></button>
+        <button type="button" class="arn-som"></button>
+        <button type="button" id="arn-acampar">🏕️ Sair e ir ao acampamento</button>
+      </div>
     </div>
   </section>
 
@@ -790,6 +798,33 @@ body:has(#tela-jogos:not(.hidden) #jogo-adedonha:not(.hidden)) :is(h1,.trocar-pe
 .perfis form{display:grid;gap:var(--e1);margin-bottom:var(--e2);text-align:left}
 .perfis input{font:inherit;min-height:var(--toque);padding:0 var(--e2);border:2px solid var(--borda);border-radius:var(--raio);background:var(--fundo);color:var(--texto)}
 .perfis>button{width:100%;margin-top:var(--e1)}
+.arn-botoes-tela{display:flex;gap:var(--e1)}
+.arn-botoes-tela button{flex:1;min-height:2.75rem}
+#arn-menu-abrir{display:none}
+/* tela cheia: o jogo ocupa tudo e os controles ficam por cima; o espaço vazio das camadas deixa o toque chegar ao mapa */
+.arn-cheia{position:fixed;inset:0;z-index:50;width:100%;max-width:none;height:100%;background:#241d31;margin:0;overflow:hidden}
+.arn-cheia #arn-jogo{display:block;height:100%}
+.arn-cheia #arn-tela{position:absolute;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:0}
+.arn-cheia #arn-hud{position:absolute;z-index:1;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:min(17rem,50vw);gap:4px;pointer-events:none;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;font-size:.875rem}
+.arn-cheia #arn-hud p{margin:0}
+.arn-cheia #arn-hud .placar{background:#241d31b3;color:#fff;padding:4px var(--e1);border-radius:var(--raio);flex-wrap:wrap}
+.arn-cheia #arn-skills{display:none}
+.arn-cheia .arn-controles{position:absolute;bottom:max(8px,env(safe-area-inset-bottom));left:max(16px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));justify-content:space-between;align-items:flex-end;pointer-events:none;padding-bottom:var(--e2)}
+.arn-cheia .arn-controles .cas-mover,.arn-cheia .arn-acoes button{pointer-events:auto}
+.arn-cheia .esd-analogico{opacity:.75}
+.arn-cheia .arn-acoes{margin-left:auto;flex:0 0 min(14rem,52vw);grid-template-columns:repeat(2,1fr)}
+.arn-cheia #arn-atacar{grid-column:1/-1}
+.arn-cheia .arn-acoes button{min-height:3rem;opacity:.85}
+.arn-cheia .arn-acoes button:disabled{opacity:.45}
+.arn-cheia .arn-botoes-tela{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+.arn-cheia #arn-menu-abrir{display:block}
+.arn-cheia .arn-botoes-tela button{opacity:.9}
+.arn-cheia #arn-menu{display:none}
+.arn-cheia.arn-com-menu #arn-menu{display:grid;position:absolute;z-index:1;top:4rem;right:max(8px,env(safe-area-inset-right));max-height:calc(100% - 5rem);overflow:auto;background:var(--cartao);padding:var(--e1);border-radius:var(--raio)}
+.arn-cheia #arn-resultado{position:absolute;top:4rem;left:50%;transform:translateX(-50%);width:max-content;max-width:min(22rem,90vw);margin:0;padding:4px var(--e2);background:#241d31cc;color:#fff;border-radius:var(--raio);text-align:center;pointer-events:none}
+.arn-cheia #arn-resultado:empty{display:none}
+.arn-cheia #arn-seguir{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);min-height:3.5rem}
+@media (orientation:portrait){.arn-cheia #arn-hud{top:4rem;width:calc(100% - 1rem)}.arn-cheia #arn-resultado{top:11rem}.arn-cheia.arn-com-menu #arn-menu{z-index:2}}
 </style>
 <dialog id="perfis" class="ajuda perfis" aria-labelledby="perfis-titulo">
   <h2 id="perfis-titulo">Quem vai brincar?</h2>

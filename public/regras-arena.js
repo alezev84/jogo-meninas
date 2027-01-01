@@ -9,10 +9,15 @@ globalThis.RegrasArena = (() => {
 
   const HEROI = { hp: 120, mp: 60, esp: 100, vel: 4.1, dano: 28, def: 4, alcance: 1.55, areaEspecial: 2.4, visao: 7, perdeAlvo: 10,
     critico: 0.05, forcaCritico: 1.8, cargaEspecial: 22, recargaAtaque: 1, duracaoGolpe: 0.22, duracaoEspecial: 0.45,
+    recargaEspecial: 1.5,   // segundos entre um especial e o próximo
     custoCura: 20, cura: 32, recargaCura: 2, escudo: 2.5, mpPorSegundo: 3.5 };
   const FORCA_POR_FASE = 0.12, FORCA_POR_NIVEL = 0.09, FATIA_PARA_CHEFE = 0.7;
 
+  // Especiais guardados: um a mais a cada nível desta lista (a barra cresce junto)
+  const NIVEIS_DE_CARGA = [10, 20, 30];
+
   /* ---------- nível ---------- */
+  const cargasDoNivel = n => 1 + NIVEIS_DE_CARGA.filter(min => n >= min).length;
   const xpDoNivel = n => 50 * n * (n - 1);   // XP total para chegar ao nível n: 0, 100, 300, 600, 1000…
   const nivelDe = xp => Math.floor((1 + Math.sqrt(1 + (8 * xp) / 100)) / 2);
 
@@ -202,7 +207,7 @@ globalThis.RegrasArena = (() => {
   const teto = nivel => Math.min(NIVEL_MAX, nivel);
   const maximos = p => {
     const n = nivelDe(p.xp) - 1;
-    return { hp: HEROI.hp + 10 * n + 12 * p.vida + bonus(p, 'hp'), mp: HEROI.mp + 3 * n + 8 * p.mana, esp: HEROI.esp };
+    return { hp: HEROI.hp + 10 * n + 12 * p.vida + bonus(p, 'hp'), mp: HEROI.mp + 3 * n + 8 * p.mana, esp: HEROI.esp * cargasDoNivel(nivelDe(p.xp)) };
   };
   // Devolve o progresso novo, ou null se não puder comprar
   function melhorar(p, atributo) {
@@ -329,7 +334,7 @@ globalThis.RegrasArena = (() => {
   }
   function criarHeroi(progresso, p) {
     const heroi = { ...PROGRESSO, ...progresso, x: p.x, y: p.y, ang: Math.PI / 2,
-      hp: 0, mp: 0, esp: 0, ataque: 0, cura: 0, pocao: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false, alvo: null, naEscada: false };
+      hp: 0, mp: 0, esp: 0, ataque: 0, cura: 0, pocao: 0, pausaEspecial: 0, escudoAte: 0, golpeAte: 0, golpeEspecial: false, alvo: null, naEscada: false };
     const max = maximos(heroi);
     heroi.hp = max.hp;
     heroi.mp = max.mp;
@@ -698,7 +703,7 @@ globalThis.RegrasArena = (() => {
     const def = HEROI.def + h.defesa + bonus(h, 'def') + 0.3 * (nivelDe(h.xp) - 1) + (antes - 1) * 0.75;
     const dano = Math.max(3, Math.round((bruto - def) * (s.t < h.escudoAte ? 0.5 : 1)));
     h.hp = Math.max(0, h.hp - dano);
-    h.esp = Math.min(HEROI.esp, h.esp + 12);
+    h.esp = Math.min(maximos(h).esp, h.esp + 12);
     if (nivelSkill(++h.pancadas) > antes) eventos.push({ tipo: 'skill', nome: 'Defesa', nivel: antes + 1 });
     eventos.push({ tipo: 'apanhou', x: h.x, y: h.y, valor: dano });
   }
@@ -724,6 +729,7 @@ globalThis.RegrasArena = (() => {
     s.t += dt;
     h.ataque = Math.max(0, h.ataque - dt);
     h.cura = Math.max(0, h.cura - dt);
+    h.pausaEspecial = Math.max(0, h.pausaEspecial - dt);
     h.pocao = Math.max(0, h.pocao - dt);
     h.mp = Math.min(maximos(h).mp, h.mp + HEROI.mpPorSegundo * dt);
 
@@ -869,17 +875,18 @@ globalThis.RegrasArena = (() => {
     if (d > alcanceContra(alvo) || !E.linhaLivre(s.mapa, h.x, h.y, alvo.x, alvo.y)) return;   // continua marcado
     h.ang = angulo(h, alvo);
     if (h.ataque > 0) return;
-    h.esp = Math.min(HEROI.esp, h.esp + HEROI.cargaEspecial + 3 * h.carga);
+    h.esp = Math.min(maximos(h).esp, h.esp + HEROI.cargaEspecial + 3 * h.carga);
     eventos.push(...ferir(s, [alvo], 1, false));
   }
 
   /* Especial: acerta todos que estão em volta */
   function especial(s) {
     const h = s.heroi;
-    if (s.fim || h.esp < HEROI.esp) return [];
+    if (s.fim || h.esp < HEROI.esp || h.pausaEspecial > 0) return [];
     const perto = aoAlcance(s, HEROI.areaEspecial);
     if (!perto.length) return [{ tipo: 'longe' }];   // não desperdiça a barra
-    h.esp = 0;
+    h.esp -= HEROI.esp;
+    h.pausaEspecial = HEROI.recargaEspecial;
     return ferir(s, perto, 2.4, true);
   }
 
